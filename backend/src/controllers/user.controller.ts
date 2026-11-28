@@ -96,8 +96,10 @@ export const getAuthStatus = async (req: Request, res: Response): Promise<void> 
         redis.ttl(`kotak:session:${userId}`),
     ]);
 
-    // Clear error after reading
-    if (errorRaw) await redis.del(`kotak:auth:error:${userId}`);
+    // Clear error after reading. `?peek=true` (used by the read-only chatbot tools) must NOT
+    // consume it, otherwise the assistant would erase the error the user's own UI needs to show.
+    const peek = req.query?.peek === 'true';
+    if (errorRaw && !peek) await redis.del(`kotak:auth:error:${userId}`);
 
     res.json({
         success: true,
@@ -160,13 +162,13 @@ export const getCredentials = async (req: Request, res: Response): Promise<void>
 
     // Only return non-sensitive fields required to prefill the form.
     // We deliberately include all stored fields; frontend will only use what it needs.
-    const {clientId, apiKey, mobileNumber} = credentials;
-    res.json({ 
-        success: true, 
+    const { clientId, apiKey, mobileNumber } = credentials;
+    res.json({
+        success: true,
         data: {
             clientId,
             mobileNumber,
-            apiKeyMasked: apiKey ? `${apiKey.slice(0,4)}${'*'.repeat(Math.max(apiKey.length-4, 0))}`: undefined,
+            apiKeyMasked: apiKey ? `${apiKey.slice(0, 4)}${'*'.repeat(Math.max(apiKey.length - 4, 0))}` : undefined,
             hasApiSecret: Boolean(credentials.apiSecret),
             hasPassword: Boolean(credentials.password)
         }

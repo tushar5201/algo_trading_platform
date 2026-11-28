@@ -131,6 +131,22 @@ export const triggerLimiter = makeLimiter({
     keyFn: byUserOrIp,
 });
 
+export const chatLimiter = makeLimiter({
+    prefix: "chat",
+    windowMs: 60 * 1000,
+    max: 10,
+    message: "You are sending messages too fast. Please wait a moment.",
+    keyFn: byUserOrIp,
+});
+
+export const chatReadLimiter = makeLimiter({
+    prefix: "chat_read",
+    windowMs: 60 * 1000,
+    max: 60,
+    message: "Too many requests. Please wait a moment.",
+    keyFn: byUserOrIp,
+});
+
 export const killSwitchLimiter = makeLimiter({
     prefix: "kill_switch",
     windowMs: 60 * 1000,

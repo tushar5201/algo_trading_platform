@@ -15,7 +15,10 @@ const envSchema = z.object({
         'AES_SECRET_KEY must be exactly 32 characters'
     ),
     FRONTEND_URL: str().optional(),
-    RATE_LIMIT_SCALE: z.coerce.number().int().min(1).default(1)
+    RATE_LIMIT_SCALE: z.coerce.number().int().min(1).default(1),
+    AGENT_URL: str().url().optional(),
+    AGENT_INTERNAL_KEY: str().min(32, 'AGENT_INTERNAL_KEY must be at least 32 characters').optional(),
+    CHAT_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true')
 });
 
 const parsed = envSchema.safeParse(process.env);
