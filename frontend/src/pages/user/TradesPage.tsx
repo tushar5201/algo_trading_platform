@@ -1,10 +1,11 @@
-import { Fragment, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, Filter, Sparkles, TrendingUp } from 'lucide-react';
+import { Fragment, useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronDown, ChevronRight, Filter, Sparkles, TrendingUp, AlertCircle } from 'lucide-react';
 import { api } from '../../api/client';
 import clsx from 'clsx';
 import type {Trade} from "../../types";
 import AiReviewCard from "../../components/AIReviewCard.tsx";
+import KotakSessionModal from "../../components/KotakSessionModal";
 
 const STATUS_OPTIONS = ['ALL', 'EXECUTED', 'PENDING', 'EXIT_PENDING', 'CLOSED', 'FAILED', 'CANCELED', 'NEEDS_REVIEW'];
 
@@ -12,6 +13,8 @@ export default function TradesPage() {
     const [status, setStatus] = useState('ALL');
     const [page,   setPage]   = useState(1);
     const [openId, setOpenId] = useState<string | null>(null);   // trade whose AI review card is expanded
+    const [showSessionModal, setShowSessionModal] = useState(false);
+    const qc = useQueryClient();
 
     const { data, isLoading } = useQuery({
         queryKey: ['trades', status, page],
@@ -24,6 +27,23 @@ export default function TradesPage() {
         queryKey: ['pnl'],
         queryFn:  () => api.get('/trades/pnl').then(r => r.data.data),
     });
+
+    const { data: sessionData } = useQuery({
+        queryKey: ['kotak-session'],
+        queryFn:  () => api.get('/user/kotak/auth-status').then(r => r.data.data),
+        refetchInterval: 30_000,
+    });
+
+    // Auto-show modal when session expires or auth error occurs
+    useEffect(() => {
+        if (sessionData && !sessionData.hasActiveSession && sessionData.lastError) {
+            setShowSessionModal(true);
+        }
+    }, [sessionData?.hasActiveSession, sessionData?.lastError]);
+
+    const handleSessionActivated = () => {
+        qc.invalidateQueries({ queryKey: ['kotak-session'] });
+    };
 
     const trades: Trade[] = data?.trades ?? [];
     const total            = data?.total ?? 0;
@@ -208,6 +228,35 @@ export default function TradesPage() {
                     </div>
                 )}
             </div>
+
+            {/* Kotak session warning / action */}
+            {!sessionData?.hasActiveSession && (
+                <div className="flex items-center gap-3 p-4 rounded-xl bg-amber-50
+                        dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+                    <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                        <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+                            Broker session expired
+                        </p>
+                        <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+                            Your Kotak Neo session has expired. Complete TOTP → MPIN to reactivate.
+                        </p>
+                    </div>
+                    <button
+                        onClick={() => setShowSessionModal(true)}
+                        className="btn-primary shrink-0"
+                    >
+                        Activate Session
+                    </button>
+                </div>
+            )}
+
+            {/* Kotak Session Modal */}
+            <KotakSessionModal
+                isOpen={showSessionModal}
+                onClose={() => setShowSessionModal(false)}
+                onSessionActivated={handleSessionActivated}
+            />
         </div>
     );
 }

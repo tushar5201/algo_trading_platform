@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "trading": {
+      "url": "http://mcp-trading:8002/mcp",
+      "transport": "streamable_http",
+      "headers": { "Authorization": "Bearer {user_token}" }
+    }
+  }
+}

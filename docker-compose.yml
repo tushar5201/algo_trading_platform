@@ -87,9 +87,70 @@ services:
       - trading-net
     restart: unless-stopped
 
+  # ---- AI assistant (opt-in): docker compose --profile chat up --build -d ----
+  # The agent is internal only (no published port). Only the backend talks to it, with a shared key.
+  agent:
+    profiles: ["chat"]
+    build:
+      context: ${AGENT_PLATFORM_DIR:-../agent_platform}
+    expose:
+      - "8000"
+    environment:
+      # Only what the agent needs. It must NEVER receive JWT_SECRET, AES_SECRET_KEY or MONGO_URI,
+      # so this service does not use `env_file: .env`.
+      AGENT_INTERNAL_KEY: ${AGENT_INTERNAL_KEY:-}
+      AGENT_LLM_MODEL: ${AGENT_LLM_MODEL:-groq:llama-3.3-70b-versatile}
+      AGENT_FALLBACK_MODELS: ${AGENT_FALLBACK_MODELS:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      AGENT_MCP_SERVERS_FILE: /app/config/trading_servers.json
+      AGENT_REQUIRE_MCP_SERVERS: "true"
+      AGENT_DATA_DIR: /app/data
+      AGENT_APP_NAME: "Trade-net assistant"
+      AGENT_DISCLAIMER: "This assistant explains your Trade-net data only. It is not investment advice."
+      AGENT_EXTRA_PROMPT: "You help the user of Trade-net, an algorithmic trading platform. Amounts are in Indian rupees. Describe only the user's own data, using your tools. Never recommend buying, selling or holding any security. If asked to place, change or cancel an order or to change any setting, say you cannot do that and point to the relevant page of the app."
+    volumes:
+      - agent_data:/app/data
+      - ./agent/mcp_servers.json:/app/config/trading_servers.json:ro
+    depends_on:
+      mcp-trading:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - trading-net
+
+  mcp-trading:
+    profiles: ["chat"]
+    build:
+      context: ./mcp-trading
+      dockerfile: Dockerfile
+    expose:
+      - "8002"
+    environment:
+      TRADING_API_URL: http://backend:3000
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8002), 2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - trading-net
+
 volumes:
   mongo_data:
   redis_data:
+  agent_data:
   
 networks:
   trading-net:

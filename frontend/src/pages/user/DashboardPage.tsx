@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, useEffect } from 'react';
 import {
     TrendingUp, Activity, Zap,
     ZapOff, RefreshCw, AlertCircle,
@@ -11,6 +12,7 @@ import { api } from '../../api/client';
 import { useAuthStore } from '../../store/authStore';
 import clsx from 'clsx';
 import type {PnLSummary, Trade} from "../../types";
+import KotakSessionModal from '../../components/KotakSessionModal';
 
 // ── Sub-components ───────────────────────────────────────────────────────────
 
@@ -93,6 +95,7 @@ function TradeRow({ trade }: { trade: Trade }) {
 export default function DashboardPage() {
     const { user, setAuth } = useAuthStore();
     const qc                = useQueryClient();
+    const [showSessionModal, setShowSessionModal] = useState(false);
 
     const { data: pnlData } = useQuery({
         queryKey: ['pnl'],
@@ -116,6 +119,17 @@ export default function DashboardPage() {
         queryKey: ['my-strategies'],
         queryFn:  () => api.get('/user/strategies').then(r => r.data.data),
     });
+
+    const handleSessionActivated = () => {
+        qc.invalidateQueries({ queryKey: ['kotak-session'] });
+    };
+
+    // Auto-show modal when session expires or auth error occurs
+    useEffect(() => {
+        if (sessionData && !sessionData.hasActiveSession && sessionData.lastError) {
+            setShowSessionModal(true);
+        }
+    }, [sessionData?.hasActiveSession, sessionData?.lastError]);
 
     const toggleMutation = useMutation({
         mutationFn: () => api.patch('/user/toggle-trading'),
@@ -177,14 +191,17 @@ export default function DashboardPage() {
                     </div>
 
                     <button
-                        onClick={() => toggleMutation.mutate()}
-                        disabled={toggleMutation.isPending}
+                        onClick={() => sessionData?.hasActiveSession ? toggleMutation.mutate() : setShowSessionModal(true)}
+                        disabled={toggleMutation.isPending || !sessionData?.hasActiveSession}
                         className={clsx(
                             'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all',
                             user?.autoTrading
                                 ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                : 'bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300'
+                                : sessionData?.hasActiveSession
+                                    ? 'bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300'
+                                    : 'bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-pointer'
                         )}
+                        title={sessionData?.hasActiveSession ? undefined : 'Activate broker session first'}
                     >
                         {user?.autoTrading
                             ? <><Zap className="w-4 h-4" /> Auto ON</>
@@ -193,19 +210,25 @@ export default function DashboardPage() {
                 </div>
             </div>
 
-            {/* Kotak session warning */}
+            {/* Kotak session warning / action */}
             {!sessionData?.hasActiveSession && (
-                <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50
+                <div className="flex items-center gap-3 p-4 rounded-xl bg-amber-50
                         dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
                     <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <div>
+                    <div className="flex-1">
                         <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
-                            Broker session required
+                            Broker session expired
                         </p>
                         <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
-                            Go to Credentials to complete TOTP → MPIN authentication before enabling auto trading.
+                            Your Kotak Neo session has expired. Complete TOTP → MPIN to reactivate.
                         </p>
                     </div>
+                    <button
+                        onClick={() => setShowSessionModal(true)}
+                        className="btn-primary shrink-0"
+                    >
+                        Activate Session
+                    </button>
                 </div>
             )}
 
@@ -352,6 +375,13 @@ export default function DashboardPage() {
                     </div>
                 )}
             </div>
+
+            {/* Kotak Session Modal */}
+            <KotakSessionModal
+                isOpen={showSessionModal}
+                onClose={() => setShowSessionModal(false)}
+                onSessionActivated={handleSessionActivated}
+            />
         </div>
     );
 }

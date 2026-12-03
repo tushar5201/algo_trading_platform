@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import {
     LayoutDashboard, TrendingUp, Key, Users,
-    BookOpen, LogOut, Sun, Moon, Activity,
+    BookOpen, LogOut, Sun, Moon, Activity, Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useThemeStore } from '../store/themeStore';
@@ -18,6 +18,7 @@ export default function Layout() {
         { to: '/',            label: 'Dashboard',   icon: LayoutDashboard },
         { to: '/trades',      label: 'Trades',       icon: TrendingUp },
         { to: '/credentials', label: 'Credentials',  icon: Key },
+        { to: '/chat',        label: 'Assistant',    icon: Sparkles },
     ];
 
     const adminLinks = [

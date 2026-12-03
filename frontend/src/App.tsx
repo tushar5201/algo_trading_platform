@@ -8,6 +8,7 @@ import Layout from "./components/Layout.tsx";
 import DashboardPage from "./pages/user/DashboardPage.tsx";
 import CredentialsPage from "./pages/user/CredentialsPage.tsx";
 import TradesPage from "./pages/user/TradesPage.tsx";
+import ChatRoute from "./features/chat/ChatRoute.tsx";
 import AdminDashboard from "./pages/admin/AdminDashboard.tsx";
 import UsersPage from "./pages/admin/UserPage.tsx";
 import StrategyPage from "./pages/admin/StrategyPage.tsx";
@@ -26,6 +27,7 @@ function App() {
                     <Route path="/" element={<DashboardPage />}/>
                     <Route path="/credentials" element={<CredentialsPage />}/>
                     <Route path="/trades" element={<TradesPage />}/>
+                    <Route path="/chat" element={<ChatRoute />}/>
                 </Route>
             </Route>
 
