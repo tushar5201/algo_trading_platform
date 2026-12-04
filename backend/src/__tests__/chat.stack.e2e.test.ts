@@ -221,6 +221,30 @@ suite("chat: real stack end to end", () => {
         expect(await res.json()).toEqual({ messages: [] });
     });
 
+    it("lists the user's conversations (newest first, own only) and deletes them", async () => {
+        const auth = (jwt: string) => ({ headers: { authorization: `Bearer ${jwt}` } });
+        const list = async (jwt: string) =>
+            ((await (await fetch(`${base}/api/chat/conversations`, auth(jwt))).json()) as { conversations: any[] }).conversations;
+
+        const mine = await list(aliceJwt);
+        expect(mine).toHaveLength(1);
+        expect(mine[0]).toMatchObject({ id: "e2e1", title: "How am I doing?" });
+        expect(typeof mine[0].updatedAt).toBe("number");
+        expect(await list(bobJwt)).toEqual([]);                          // Bob sees nothing of Alice's
+        expect((await fetch(`${base}/api/chat/conversations`)).status).toBe(401);
+
+        const bobDelete = await fetch(`${base}/api/chat/e2e1`, { method: "DELETE", ...auth(bobJwt) });
+        expect(await bobDelete.json()).toEqual({ deleted: false });      // not his chat
+        expect(await list(aliceJwt)).toHaveLength(1);
+
+        const del = await fetch(`${base}/api/chat/e2e1`, { method: "DELETE", ...auth(aliceJwt) });
+        expect(await del.json()).toEqual({ deleted: true });
+        expect(await list(aliceJwt)).toEqual([]);
+        const hist = await fetch(`${base}/api/chat/e2e1/history`, auth(aliceJwt));
+        expect(await hist.json()).toEqual({ messages: [] });
+        expect((await fetch(`${base}/api/chat/bad.id`, { method: "DELETE", ...auth(aliceJwt) })).status).toBe(400);
+    });
+
     it("rejects a request without a token, and a bad internal key never reaches the agent", async () => {
         expect((await chat(null, "hi", "e2e2")).status).toBe(401);
         (env as any).AGENT_INTERNAL_KEY = "wrong".padEnd(40, "x");

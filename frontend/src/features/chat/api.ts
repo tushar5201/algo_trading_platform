@@ -5,6 +5,10 @@ export interface ChatApi {
     getHeaders: () => Record<string, string>;
     chatPath: string;
     historyPath: (conversationId: string) => string;
+    /** GET: the user's conversation list. */
+    listPath: string;
+    /** DELETE: remove one conversation (list entry and stored messages). */
+    deletePath: (conversationId: string) => string;
     /** Called on HTTP 401 so the app can log the user out. */
     onUnauthorized?: () => void;
 }
@@ -58,6 +62,24 @@ export async function* streamChat(
 export interface HistoryItem {
     role: 'user' | 'assistant';
     text: string;
+}
+
+export interface ChatSummary {
+    id: string;
+    title: string;
+    updatedAt: number;
+}
+
+export async function fetchChats(api: ChatApi): Promise<ChatSummary[]> {
+    const res = await fetch(api.listPath, { headers: api.getHeaders() });
+    if (!res.ok) throw await failure(res, api);
+    const body = await res.json();
+    return Array.isArray(body?.conversations) ? (body.conversations as ChatSummary[]) : [];
+}
+
+export async function removeChat(api: ChatApi, conversationId: string): Promise<void> {
+    const res = await fetch(api.deletePath(conversationId), { method: 'DELETE', headers: api.getHeaders() });
+    if (!res.ok) throw await failure(res, api);
 }
 
 export async function fetchHistory(api: ChatApi, conversationId: string): Promise<HistoryItem[]> {

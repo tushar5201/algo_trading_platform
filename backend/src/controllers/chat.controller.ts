@@ -96,3 +96,46 @@ export const getChatHistory = async (req: Request, reply: Response): Promise<voi
         .map((m: any) => ({ role: m.role, text: m.text }));
     reply.json({ messages });
 };
+
+/** The user's conversation list, kept by the agent. Fixed shape, ids re-validated, times in ms. */
+export const listConversations = async (req: Request, reply: Response): Promise<void> => {
+    const { url, key } = assertChatAvailable();
+    let upstream: globalThis.Response;
+    try {
+        upstream = await fetch(`${url}/v1/chats`, {
+            headers: agentHeaders(key, String(req.user!.userId), bearer(req)),
+            signal: AbortSignal.timeout(HISTORY_TIMEOUT_MS),
+        });
+    } catch {
+        throw new AppError(503, "Chat service is unreachable. Please try again.");
+    }
+    if (!upstream.ok) throw await upstreamError(upstream, req.log);
+
+    const raw: any = await upstream.json().catch(() => ({}));
+    const conversations = (Array.isArray(raw.chats) ? raw.chats : [])
+        .filter((c: any) => typeof c?.id === "string" && CONVERSATION_ID.test(c.id)
+            && typeof c.title === "string" && Number.isFinite(c.updated))
+        .slice(0, 50)
+        .map((c: any) => ({ id: c.id, title: c.title.slice(0, 80), updatedAt: Math.round(c.updated * 1000) }));
+    reply.json({ conversations });
+};
+
+export const deleteConversation = async (req: Request, reply: Response): Promise<void> => {
+    const { url, key } = assertChatAvailable();
+    const id = req.params.conversationId;
+    if (!CONVERSATION_ID.test(id)) throw new AppError(400, "Invalid conversation id");
+
+    let upstream: globalThis.Response;
+    try {
+        upstream = await fetch(`${url}/v1/chat/${id}`, {
+            method: "DELETE",
+            headers: agentHeaders(key, String(req.user!.userId), bearer(req)),
+            signal: AbortSignal.timeout(HISTORY_TIMEOUT_MS),
+        });
+    } catch {
+        throw new AppError(503, "Chat service is unreachable. Please try again.");
+    }
+    if (!upstream.ok) throw await upstreamError(upstream, req.log);
+    const raw: any = await upstream.json().catch(() => ({}));
+    reply.json({ deleted: raw.deleted === true });
+};

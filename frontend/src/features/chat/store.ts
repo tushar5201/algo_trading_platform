@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { ApiError, fetchHistory, newId, streamChat, type ChatApi } from './api';
+import { ApiError, fetchChats, fetchHistory, newId, removeChat, streamChat, type ChatApi } from './api';
 
 export interface ToolCall {
     name: string;
@@ -28,6 +28,7 @@ interface State {
     error: string | null;
     notice: string | null;
     disclaimer: string | null;
+    sync: () => Promise<void>;
     newChat: () => void;
     selectChat: (id: string) => Promise<void>;
     send: (text: string) => Promise<void>;
@@ -79,6 +80,27 @@ export function createChatStore(api: ChatApi, storageKey: string) {
             notice: null,
             disclaimer: null,
 
+            /**
+             * The server keeps the list, so chats follow the user across browsers. localStorage is
+             * only a fast first paint and the fallback when the server cannot be reached. A chat
+             * created in the last 2 minutes stays even if the server has not listed it yet.
+             */
+            async sync() {
+                try {
+                    const remote = await fetchChats(api);
+                    const recent = Date.now() - 120_000;
+                    set((s) => {
+                        const ids = new Set(remote.map((r) => r.id));
+                        const keep = s.conversations.filter((c) => !ids.has(c.id) && c.updatedAt > recent);
+                        const next = [...remote, ...keep].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 50);
+                        save(next);
+                        return { conversations: next };
+                    });
+                } catch {
+                    /* keep the local list */
+                }
+            },
+
             newChat() {
                 if (get().streaming) return;
                 set({ activeId: null, messages: [], error: null, notice: null });
@@ -104,6 +126,7 @@ export function createChatStore(api: ChatApi, storageKey: string) {
                 const conversations = get().conversations.filter((c) => c.id !== id);
                 save(conversations);
                 set({ conversations });
+                void removeChat(api, id).catch(() => undefined); // if this fails, the next sync lists it again
                 if (get().activeId === id) get().newChat();
             },
 

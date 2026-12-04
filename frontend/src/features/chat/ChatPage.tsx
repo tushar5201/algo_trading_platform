@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Activity, Clock, PanelLeft, ShieldCheck, TrendingUp, Wallet } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { ChatContext } from './chatContext';
@@ -20,6 +20,9 @@ export default function ChatPage() {
     // One store per user, with a per-user storage key: accounts never share a conversation list.
     const store = useMemo(() => createChatStore(tradingChatApi, `chat.conversations.${userId ?? 'anonymous'}`), [userId]);
     const [open, setOpen] = useState(() => window.innerWidth >= 768);
+    useEffect(() => {
+        void store.getState().sync();
+    }, [store]);
 
     return (
         <ChatContext.Provider value={store}>

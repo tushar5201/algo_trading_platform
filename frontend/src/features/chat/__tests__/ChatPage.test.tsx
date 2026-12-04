@@ -20,9 +20,31 @@ function sseResponse(events: [string, unknown][]) {
 const DONE: [string, unknown] = ['done', { conversation_id: 'x', disclaimer: 'Explains data only.' }];
 
 const fetchMock = vi.fn();
+// The server-side conversation list and delete calls go through this router, so the tests that
+// script the chat/history calls with fetchMock keep their own call order.
+let serverChats: { id: string; title: string; updatedAt: number }[] = [];
+let listStatus = 200;
+let listCalls: { headers: Record<string, string> }[] = [];
+let deleteCalls: { url: string; headers: Record<string, string> }[] = [];
+const routedFetch = (url: string, init?: RequestInit) => {
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    if (url === '/api/chat/conversations') {
+        listCalls.push({ headers });
+        return Promise.resolve(new Response(JSON.stringify({ conversations: serverChats }), { status: listStatus }));
+    }
+    if (init?.method === 'DELETE') {
+        deleteCalls.push({ url, headers });
+        return Promise.resolve(new Response(JSON.stringify({ deleted: true })));
+    }
+    return fetchMock(url, init);
+};
 beforeEach(() => {
     fetchMock.mockReset();
-    vi.stubGlobal('fetch', fetchMock);
+    serverChats = [];
+    listStatus = 200;
+    listCalls = [];
+    deleteCalls = [];
+    vi.stubGlobal('fetch', routedFetch);
     useAuthStore.setState({ token: 'jwt-token-aaa', user: userA });
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -101,6 +123,10 @@ describe('Trade-net chat page', () => {
             { id: 'abc123', title: 'old chat', updatedAt: 2 },
             { id: 'gone99', title: 'lost chat', updatedAt: 1 },
         ]));
+        serverChats = [
+            { id: 'abc123', title: 'old chat', updatedAt: 2 },
+            { id: 'gone99', title: 'lost chat', updatedAt: 1 },
+        ];
         fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ messages: [{ role: 'user', text: 'old q' }, { role: 'assistant', text: 'old a' }] })));
         render(<ChatPage />);
         const nav = within(screen.getByRole('navigation'));
@@ -147,5 +173,49 @@ describe('Trade-net chat page', () => {
         await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument());
         expect(screen.getByText('partial')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('lists the conversations the server knows about, newest first, even with an empty browser', async () => {
+        serverChats = [
+            { id: 's1', title: 'older question', updatedAt: 100 },
+            { id: 's2', title: 'newer question', updatedAt: 200 },
+        ];
+        render(<ChatPage />);
+        const nav = screen.getByRole('navigation');
+        await within(nav).findByRole('button', { name: 'newer question' });
+        expect(nav.textContent!.indexOf('newer question')).toBeLessThan(nav.textContent!.indexOf('older question'));
+        expect(JSON.parse(localStorage.getItem('chat.conversations.u-aaa') ?? '[]')).toHaveLength(2);
+        expect(listCalls[0]!.headers).toMatchObject({ Authorization: 'Bearer jwt-token-aaa' });
+    });
+
+    it('drops an old local chat the server no longer has, but keeps one created seconds ago', async () => {
+        localStorage.setItem('chat.conversations.u-aaa', JSON.stringify([
+            { id: 'stale1', title: 'deleted elsewhere', updatedAt: 1 },
+            { id: 'fresh1', title: 'just started', updatedAt: Date.now() },
+        ]));
+        render(<ChatPage />);
+        await waitFor(() => expect(listCalls).toHaveLength(1));
+        const nav = screen.getByRole('navigation');
+        await waitFor(() => expect(nav).not.toHaveTextContent('deleted elsewhere'));
+        expect(nav).toHaveTextContent('just started');
+    });
+
+    it('keeps the local list when the server list cannot be loaded', async () => {
+        listStatus = 503;
+        localStorage.setItem('chat.conversations.u-aaa', JSON.stringify([{ id: 'c1', title: 'cached chat', updatedAt: 1 }]));
+        render(<ChatPage />);
+        await waitFor(() => expect(listCalls).toHaveLength(1));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(screen.getByRole('navigation')).toHaveTextContent('cached chat');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('deleting a chat also deletes it on the server, with the user token', async () => {
+        serverChats = [{ id: 'd1', title: 'to delete', updatedAt: 5 }];
+        render(<ChatPage />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Delete to delete' }));
+        await waitFor(() => expect(deleteCalls).toHaveLength(1));
+        expect(deleteCalls[0]).toMatchObject({ url: '/api/chat/d1', headers: { Authorization: 'Bearer jwt-token-aaa' } });
+        expect(screen.getByRole('navigation')).toHaveTextContent('No chats yet');
     });
 });
