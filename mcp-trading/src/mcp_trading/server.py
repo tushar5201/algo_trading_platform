@@ -59,7 +59,7 @@ async def list_trades(
         params["strategy"] = strategy
     data = (await backend.get_json("/api/trades", params)).get("data") or {}
     return {
-        "trades": [shaping.trade(t) for t in data.get("trades", [])[:MAX_TRADES]],
+        "trades": [shaping.trade_row(t) for t in data.get("trades", [])[:MAX_TRADES]],
         "total": data.get("total"),
         "page": data.get("page"),
         "totalPages": data.get("totalPages"),

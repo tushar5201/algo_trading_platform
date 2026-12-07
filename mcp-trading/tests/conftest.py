@@ -67,9 +67,10 @@ class FakeBackend:
                 "name": "Alice", "email": "alice@example.com", "role": "user", "status": "APPROVED",
                 "autoTrading": True, "riskLimits": {"maxDailyLoss": 50000, "maxDailyTrades": 50}}})
         if path == "/api/admin/health":
-            return httpx.Response(200, json={"status": "degraded", "killSwitchActive": False,
+            return httpx.Response(200, json={"success": True, "data": {
+                "status": "degraded", "killSwitchActive": False,
                 "checks": {"mongodb": {"status": "up"},
-                           "redis": {"status": "down", "error": "ECONNREFUSED 10.0.0.5:6379"}}})
+                           "redis": {"status": "down", "error": "ECONNREFUSED 10.0.0.5:6379"}}}})
         return httpx.Response(404, json={"error": "nope"})
 
 

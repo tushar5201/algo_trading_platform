@@ -106,6 +106,7 @@ services:
       AGENT_MCP_SERVERS_FILE: /app/config/trading_servers.json
       AGENT_REQUIRE_MCP_SERVERS: "true"
       AGENT_DATA_DIR: /app/data
+      AGENT_MAX_TOOL_RESULT_CHARS: "8000"
       AGENT_APP_NAME: "Trade-net assistant"
       AGENT_DISCLAIMER: "This assistant explains your Trade-net data only. It is not investment advice."
       AGENT_EXTRA_PROMPT: "You help the user of Trade-net, an algorithmic trading platform. Amounts are in Indian rupees. Describe only the user's own data, using your tools. Never recommend buying, selling or holding any security. If asked to place, change or cancel an order or to change any setting, say you cannot do that and point to the relevant page of the app."

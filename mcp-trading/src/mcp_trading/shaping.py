@@ -7,6 +7,9 @@ TRADE_FIELDS = (
     "_id", "strategyName", "symbol", "side", "status", "qty", "price", "exitPrice", "pnl",
     "stopLoss", "takeProfit", "exitReason", "confidence", "executedAt", "closedAt", "createdAt",
 )
+# A list of 20 trades must fit in what the agent reads (AGENT_MAX_TOOL_RESULT_CHARS), so list
+# rows leave out the fields that are rarely asked about. get_trade still returns all of them.
+LIST_ROW_DROP = ("stopLoss", "takeProfit", "confidence", "executedAt")
 AI_REVIEW_FIELDS = (
     "status", "summary", "bullets", "riskNotes", "whatWorked", "whatDidnt", "confidence",
 )
@@ -29,6 +32,11 @@ def trade(t: dict[str, Any], *, with_review: bool = False) -> dict[str, Any]:
         out["aiReview"] = {k: _clip(t["aiReview"][k]) for k in AI_REVIEW_FIELDS
                            if k in t["aiReview"]}
     return out
+
+
+def trade_row(t: dict[str, Any]) -> dict[str, Any]:
+    """A trade as shown in a list: the same fields as trade(), minus LIST_ROW_DROP."""
+    return {k: v for k, v in trade(t).items() if k not in LIST_ROW_DROP}
 
 
 def pnl(payload: dict[str, Any]) -> dict[str, Any]:
@@ -61,6 +69,10 @@ def kotak(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def health(payload: dict[str, Any]) -> dict[str, Any]:
-    checks = {name: (c or {}).get("status") for name, c in (payload.get("checks") or {}).items()}
-    return {"status": payload.get("status"), "checks": checks,
-            "killSwitchActive": bool(payload.get("killSwitchActive"))}
+    # The real backend answers {"success": true, "data": {"status", "checks", "killSwitchActive"}}.
+    # Reading the top level instead returned status None and killSwitchActive False even when
+    # the kill switch was ON, so the assistant told an admin the opposite of the truth.
+    d = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    checks = {name: (c or {}).get("status") for name, c in (d.get("checks") or {}).items()}
+    return {"status": d.get("status"), "checks": checks,
+            "killSwitchActive": bool(d.get("killSwitchActive"))}

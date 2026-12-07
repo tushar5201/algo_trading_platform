@@ -144,3 +144,14 @@ async def test_token_never_appears_in_any_log_line(client, fake, caplog):
         await c.call_tool("get_trade", {"trade_id": TRADE_ID}, raise_on_error=False)
     text = "\n".join(f"{r.name} {r.getMessage()}" for r in caplog.records)
     assert TOKEN not in text and "super-secret-signature" not in text
+
+
+async def test_health_reads_the_real_nested_shape_including_an_active_kill_switch(client, fake):
+    """The real backend nests the answer under "data". A kill switch that is ON must say so."""
+    fake.override = lambda request: httpx.Response(200, json={"success": True, "data": {
+        "status": "degraded", "killSwitchActive": True,
+        "checks": {"mongodb": {"status": "up"}, "redis": {"status": "down", "error": "x"}}}})
+    async with client() as c:
+        d = (await c.call_tool("get_health", {})).data
+    assert d == {"status": "degraded", "killSwitchActive": True,
+                 "checks": {"mongodb": "up", "redis": "down"}}
