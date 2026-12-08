@@ -10,3 +10,4 @@ dist/
 
 baseline-*.json
 diag-*.json
+evals/results
