@@ -7,9 +7,12 @@ from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_http_headers
+from fastmcp.server.middleware import Middleware
 from pydantic import Field
 
 from . import backend, shaping
+from .roles import ADMIN_TOOLS, role_from_token
 
 
 class _QuietClientDisconnect(logging.Filter):
@@ -29,7 +32,32 @@ class _QuietClientDisconnect(logging.Filter):
 
 logging.getLogger("mcp.server.streamable_http").addFilter(_QuietClientDisconnect())
 
+
+
+def _caller_role() -> str | None:
+    header = get_http_headers(include={"authorization"}).get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    return role_from_token(token.strip()) if scheme.lower() == "bearer" else None
+
+
+class AdminToolsOnlyForAdmins(Middleware):
+    """Least privilege: a normal user is never offered an admin tool, so nothing the model reads
+    (a poisoned broker message, a clever prompt) can talk it into calling one."""
+
+    async def on_list_tools(self, context, call_next):
+        tools = await call_next(context)
+        if _caller_role() == "admin":
+            return tools
+        return [t for t in tools if t.name not in ADMIN_TOOLS]
+
+    async def on_call_tool(self, context, call_next):
+        if context.message.name in ADMIN_TOOLS and _caller_role() != "admin":
+            raise ToolError("Not allowed for your role.")
+        return await call_next(context)
+
+
 mcp = FastMCP("trading")
+mcp.add_middleware(AdminToolsOnlyForAdmins())
 RO = {"readOnlyHint": True, "openWorldHint": False}
 TradeStatus = Literal[
     "PENDING", "EXECUTED", "EXIT_PENDING", "CLOSED", "FAILED", "CANCELED", "NEEDS_REVIEW"

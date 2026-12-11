@@ -38,7 +38,7 @@ def agent_cap() -> int:
 
 
 async def text_of(client, tool, args=None):
-    async with client("eval-token-asha") as c:
+    async with client(fb.TOKENS["asha"]) as c:
         result = await c.call_tool(tool, args or {})
     return "".join(x.text for x in result.content if hasattr(x, "text"))
 

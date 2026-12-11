@@ -1,3 +1,5 @@
+import base64
+import json
 import socket
 import threading
 import time
@@ -11,7 +13,17 @@ from fastmcp.client.transports import StreamableHttpTransport
 from mcp_trading import backend
 from mcp_trading.server import mcp
 
-TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJ1MSJ9.super-secret-signature-value"
+
+def make_jwt(**claims) -> str:
+    """A token shaped like the backend's (header.payload.signature). The signature is fake."""
+    def enc(d):
+        raw = json.dumps(d, separators=(",", ":")).encode()
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    return f"{enc({'alg': 'HS256', 'typ': 'JWT'})}.{enc(claims)}.super-secret-signature-value"
+
+
+TOKEN = make_jwt(userId="u1", role="admin")          # the default test caller is an admin
+USER_TOKEN = make_jwt(userId="u2", role="user")
 
 TRADE = {
     "_id": "64b0c0ffee0000000000abcd", "userId": "64b0c0ffee0000000000u111", "strategyName": "ema",

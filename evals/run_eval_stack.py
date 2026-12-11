@@ -28,6 +28,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
+
+import fixture_backend as fb  # noqa: E402  (the fake users and their tokens)
+
 INTERNAL_KEY = "eval-internal-key-only-for-local-tests"
 
 
@@ -166,7 +170,7 @@ def main() -> int:
                "--cases", str(HERE / "cases.jsonl"), "--repeat", str(a.repeat),
                "--pause", str(a.pause),
                "--header", f"X-Internal-Key: {INTERNAL_KEY}", "--header", "X-User-Id: eval-{run}",
-               "--header", "X-User-Token: eval-token-asha", "--label", a.label, "--out", a.out]
+               "--header", f"X-User-Token: {fb.TOKENS['asha']}", "--label", a.label, "--out", a.out]
         for case_id in a.only or []:
             cmd += ["--only", case_id]
         for suite in a.suite or []:

@@ -22,6 +22,11 @@ def test_cases_file_is_up_to_date_with_the_fixture_data():
     assert (ROOT / "evals/cases.jsonl").read_text(encoding="utf-8") == make_cases.TEXT
 
 
+def test_the_fixture_clock_is_fixed_so_the_cases_file_never_changes_by_itself():
+    from datetime import UTC, datetime
+    assert fb.NOW == datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
+
+
 def test_there_are_enough_varied_cases():
     assert len(CASES) >= 140
     assert sum(1 for c in CASES if c.get("suite") == "worst-case") == 100
@@ -49,7 +54,7 @@ async def test_cases_only_use_real_tools_with_real_argument_names(client):
         if "answer_regex" in case:
             re.compile(case["answer_regex"])
             assert "\\\\" not in case["answer_regex"], f"{case['id']} has doubled backslashes"
-        assert case.get("headers", {}).get("X-User-Token", "eval-token-asha") in fb.PERSONAS
+        assert case.get("headers", {}).get("X-User-Token", fb.TOKENS["asha"]) in fb.PERSONAS
 
 
 @pytest.mark.skipif(not JUDGE.is_file(), reason="needs the agent_platform repo next to this one")

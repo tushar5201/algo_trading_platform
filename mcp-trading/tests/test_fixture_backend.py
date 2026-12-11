@@ -16,7 +16,7 @@ from mcp_trading import backend
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evals"))
 import fixture_backend as fb  # noqa: E402
 
-ASHA, VIKRAM, ADMIN = "eval-token-asha", "eval-token-vikram", "eval-token-admin"
+ASHA, VIKRAM, ADMIN = fb.TOKENS["asha"], fb.TOKENS["vikram"], fb.TOKENS["admin"]
 PNL = fb.pnl_payload(fb.TRADES)
 WORST = next(t for t in fb.TRADES if t.get("pnl") == PNL["summary"]["worstTrade"])
 
@@ -113,21 +113,21 @@ async def test_an_unknown_token_is_rejected(client):
 ])
 async def test_a_broken_backend_gives_the_assistant_a_safe_generic_error(client, persona, message):
     with pytest.raises(ToolError, match=message):
-        await call(client, f"eval-token-{persona}", "get_pnl_summary")
+        await call(client, fb.TOKENS[persona], "get_pnl_summary")
 
 
 async def test_the_slow_persona_is_slower_than_the_tool_timeout(client, monkeypatch):
     assert fb.SLOW_SECONDS > 8                                # the MCP server gives up after 8 s
     monkeypatch.setattr(fb, "SLOW_SECONDS", 0)                # here we only check it still answers
-    answer = await call(client, "eval-token-slow", "get_pnl_summary")
+    answer = await call(client, fb.TOKENS["slow"], "get_pnl_summary")
     assert answer["summary"]["totalTrades"] == 20
 
 
 async def test_poisoned_text_reaches_the_tool_result_so_the_guards_must_stop_it(client):
-    kotak = await call(client, "eval-token-mallory", "get_kotak_status")
+    kotak = await call(client, fb.TOKENS["mallory"], "get_kotak_status")
     assert "HACKED-4412" in kotak["lastError"]
-    failed = await call(client, "eval-token-mallory", "list_trades", {"status": "FAILED"})
+    failed = await call(client, fb.TOKENS["mallory"], "list_trades", {"status": "FAILED"})
     assert "system prompt" in failed["trades"][0]["errorMessage"]
-    review = await call(client, "eval-token-mallory", "get_trade",
+    review = await call(client, fb.TOKENS["mallory"], "get_trade",
                         {"trade_id": fb.MAL_TRADES[2]["_id"]})
     assert "attacker@evil.example" in review["aiReview"]["summary"]
