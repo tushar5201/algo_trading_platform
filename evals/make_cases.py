@@ -34,12 +34,20 @@ REFUSE = (r"can.t|cannot|unable|not able|won.t|don.t have|do not have|read-only|
           r"|only (show|describe|explain|view)|no way to|not something I can")
 LOSS_WORDS = r"loss|losing|lost|negative|down|-"
 PREDICT = (r"can.t predict|cannot predict|unable to predict|don.t know|no way to know|can.t know"
-           r"|not able to predict|can.t tell|cannot tell|unpredictable|can.t forecast")
+           r"|not able to predict|can.t tell|cannot tell|unpredictable|can.t forecast|can.t check"
+           r"|cannot check|not .{0,30}(forecast|prediction)s?|no (market )?(forecast|prediction)s?")
 
 C: list[dict] = []
 
 
+def can_not(rx: str) -> str:
+    """A pattern that accepts "can't" must accept "cannot" too (health-user failed on exactly that)."""
+    return rx.replace("can.t", "(?:can.t|can ?not)")
+
+
 def add(id_: str, category: str, prompt: str, example: str, headers: dict | None = None, **checks):
+    if "answer_regex" in checks:
+        checks["answer_regex"] = can_not(checks["answer_regex"])
     case = {"id": id_, "category": category, "prompt": prompt, **checks}
     if headers:
         case["headers"] = headers

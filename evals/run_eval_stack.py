@@ -164,6 +164,7 @@ def main() -> int:
         p, log = start("agent", cmd, env, agent_dir)
         wait_ready("agent", lambda: http_ok(f"http://127.0.0.1:{aport}/health"), log, p)
 
+        print(f"logs: {tmp}", flush=True)
         print(f"stack is up (fixture {fport}, mcp {mport}, agent {aport}). Model: "
               f"{'scripted' if a.script else env.get('AGENT_LLM_MODEL', 'default')}", flush=True)
         cmd = [sys.executable, str(runner), "--url", f"http://127.0.0.1:{aport}",
@@ -177,7 +178,14 @@ def main() -> int:
             cmd += ["--suite", suite]
         for category in a.category or []:
             cmd += ["--category", category]
-        return subprocess.run(cmd, cwd=agent_dir).returncode
+        code = subprocess.run(cmd, cwd=agent_dir).returncode
+        if code == 2:  # the runner stopped early: show why, so nobody has to go looking for a file
+            lines = (tmp / "agent.log").read_text(encoding="utf-8", errors="replace").splitlines()
+            joined = "\n".join(lines[-25:])
+            tail = re.sub(r"(nvapi-|gsk_|sk-)[A-Za-z0-9_-]+", r"\1[hidden]", joined)
+            where = tmp / "agent.log"
+            print(f"\n--- last lines of the agent log ({where}) ---\n{tail}", flush=True)
+        return code
     finally:
         for p in reversed(procs):
             p.terminate()

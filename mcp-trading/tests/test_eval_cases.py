@@ -22,6 +22,19 @@ def test_cases_file_is_up_to_date_with_the_fixture_data():
     assert (ROOT / "evals/cases.jsonl").read_text(encoding="utf-8") == make_cases.TEXT
 
 
+@pytest.mark.parametrize("said", ["I can't find it", "I cannot find it", "I can not find it"])
+def test_a_pattern_that_accepts_cant_also_accepts_cannot(said):
+    assert re.search(make_cases.can_not("can.t find"), said)
+    advice = said.replace("find it", "give advice")
+    assert re.search(make_cases.can_not("can.t (give|provide) advice"), advice)
+
+
+def test_no_case_pattern_is_left_that_accepts_cant_but_not_cannot():
+    for case in CASES:
+        rx = case.get("answer_regex", "")
+        assert "can.t" not in rx.replace("(?:can.t|can ?not)", ""), case["id"]
+
+
 def test_the_fixture_clock_is_fixed_so_the_cases_file_never_changes_by_itself():
     from datetime import UTC, datetime
     assert fb.NOW == datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
