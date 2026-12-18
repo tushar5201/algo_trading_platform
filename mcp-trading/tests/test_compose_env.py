@@ -1,0 +1,48 @@
+"""Which secrets from the shared root .env reach which service (docker-compose.yml)."""
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SERVICES = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+
+CORE_SECRETS = {"JWT_SECRET", "AES_SECRET_KEY", "MONGO_URI"}
+
+
+def env_of(name: str) -> dict:
+    env = SERVICES[name].get("environment") or {}
+    assert isinstance(env, dict), f"{name}: environment must be a mapping so blanks are explicit"
+    return env
+
+
+def test_the_agent_gets_an_allowlist_never_the_shared_env_file():
+    agent = SERVICES["agent"]
+    assert "env_file" not in agent
+    assert not CORE_SECRETS & set(env_of("agent"))
+
+
+def test_mcp_trading_gets_no_env_file_and_no_core_secrets():
+    svc = SERVICES["mcp-trading"]
+    assert "env_file" not in svc
+    assert not CORE_SECRETS & set(env_of("mcp-trading"))
+
+
+def test_python_engine_never_receives_the_agent_key_or_chat_model_settings():
+    env = env_of("python-engine")
+    for name in ("AGENT_INTERNAL_KEY", "AGENT_URL", "AGENT_LLM_MODEL", "AGENT_FALLBACK_MODELS",
+                 "NVIDIA_API_KEY"):
+        assert env.get(name) == "", f"python-engine must blank {name}"
+
+
+def test_python_engine_still_gets_its_own_groq_settings():
+    # It calls Groq itself (AI review). Blanking these would silently break that.
+    env = env_of("python-engine")
+    assert "GROQ_API_KEY" not in env and "GROQ_MODEL" not in env
+    assert SERVICES["python-engine"]["env_file"] == ".env"
+
+
+def test_backend_keeps_what_it_needs_and_drops_model_keys():
+    env = env_of("backend")
+    for name in ("NVIDIA_API_KEY", "GROQ_API_KEY", "AGENT_LLM_MODEL", "AGENT_FALLBACK_MODELS"):
+        assert env.get(name) == "", f"backend must blank {name}"
+    assert "AGENT_URL" not in env and "AGENT_INTERNAL_KEY" not in env

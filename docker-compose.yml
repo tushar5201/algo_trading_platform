@@ -30,6 +30,13 @@ services:
       - "3000"
     env_file:
       - .env
+    # The backend only needs AGENT_URL and AGENT_INTERNAL_KEY of the AI settings in .env.
+    # Blank the rest so a model key in the shared .env never reaches a service that does not use it.
+    environment:
+      NVIDIA_API_KEY: ""
+      GROQ_API_KEY: ""
+      AGENT_LLM_MODEL: ""
+      AGENT_FALLBACK_MODELS: ""
     depends_on:
       redis:
         condition: service_healthy
@@ -48,6 +55,14 @@ services:
       context: ./python-engine
       dockerfile: Dockerfile
     env_file: .env
+    # The engine uses GROQ_API_KEY and GROQ_MODEL itself. It has no use for the chat settings
+    # in the shared .env, so blank them (AGENT_INTERNAL_KEY is the one that matters).
+    environment:
+      AGENT_URL: ""
+      AGENT_INTERNAL_KEY: ""
+      AGENT_LLM_MODEL: ""
+      AGENT_FALLBACK_MODELS: ""
+      NVIDIA_API_KEY: ""
     depends_on:
       redis:
         condition: service_healthy
