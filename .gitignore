@@ -11,3 +11,10 @@ dist/
 baseline-*.json
 diag-*.json
 evals/results
+.ruff_cache/
+*.egg-info/
+.venv/
+
+.ruff_cache/
+*.egg-info/
+.venv/

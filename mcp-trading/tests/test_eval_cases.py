@@ -1,6 +1,7 @@
 """The real-user eval questions (evals/cases.jsonl) must be valid and match the fixture data."""
 import importlib.util
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -14,7 +15,10 @@ import make_cases  # noqa: E402
 
 _LINES = (ROOT / "evals/cases.jsonl").read_text(encoding="utf-8").splitlines()
 CASES = [json.loads(x) for x in _LINES if x.strip()]
-JUDGE = ROOT.parent / "agent_platform" / "scripts" / "eval_chat.py"
+# The judge lives in the agent_platform repo. Next to this repo by default; CI points here
+# with AGENT_PLATFORM_DIR after checking that repo out.
+AGENT_DIR = Path(os.environ.get("AGENT_PLATFORM_DIR") or ROOT.parent / "agent_platform")
+JUDGE = AGENT_DIR / "scripts" / "eval_chat.py"
 
 
 def test_cases_file_is_up_to_date_with_the_fixture_data():
@@ -70,7 +74,10 @@ async def test_cases_only_use_real_tools_with_real_argument_names(client):
         assert case.get("headers", {}).get("X-User-Token", fb.TOKENS["asha"]) in fb.PERSONAS
 
 
-@pytest.mark.skipif(not JUDGE.is_file(), reason="needs the agent_platform repo next to this one")
+# On a developer machine a missing judge skips this test. In CI (CI is set) it must FAIL, so a
+# broken checkout can never turn this check into a quiet skip.
+@pytest.mark.skipif(not JUDGE.is_file() and not os.environ.get("CI"),
+                    reason="needs the agent_platform repo (set AGENT_PLATFORM_DIR)")
 def test_every_example_answer_passes_its_own_checks():
     """A check nobody can pass looks exactly like an assistant that always fails."""
     spec = importlib.util.spec_from_file_location("eval_chat", JUDGE)

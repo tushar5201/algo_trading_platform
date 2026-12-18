@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { redis } from "../config/redis";
 import { env } from "../config/env";
+import { verifyToken } from "../services/auth.service";
 import "../http";
 
 const INCREMENT_LUA = `
@@ -84,6 +85,26 @@ function makeLimiter(opts: {
 const byIp = (request: FastifyRequest): string => request.ip ?? "unknown";
 const byUserOrIp = (request: FastifyRequest): string => request.user?.userId ?? request.ip ?? "unknown";
 
+/**
+ * For the global limiter, which runs before authentication. A request with a token whose
+ * signature checks out is counted for that user, so the agent's tool calls (all from one
+ * container IP) do not share one bucket across every user. The id is only trusted after the same
+ * signature check authenticate() does: a missing, forged or expired token falls back to the IP,
+ * so nobody can fill another user's bucket by naming them.
+ */
+export const byVerifiedUserOrIp = (request: FastifyRequest): string => {
+    const header = request.headers.authorization;
+    if (header?.startsWith("Bearer ")) {
+        try {
+            const { userId } = verifyToken(header.slice(7));
+            if (typeof userId === "string" && userId) return `u:${userId}`;
+        } catch {
+            // not a valid token: counted against the IP below
+        }
+    }
+    return request.ip ?? "unknown";
+};
+
 export const authLimiter = makeLimiter({
     prefix: "auth",
     windowMs: 15 * 60 * 1000,
@@ -97,6 +118,7 @@ export const apiLimiter = makeLimiter({
     windowMs: 15 * 60 * 1000,
     max: 1000,
     message: "Too many requests, please try again after an 15 mins",
+    keyFn: byVerifiedUserOrIp,
 });
 
 export const tradeLimiter = makeLimiter({

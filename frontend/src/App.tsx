@@ -27,6 +27,12 @@ function App() {
                     <Route path="/" element={<DashboardPage />}/>
                     <Route path="/credentials" element={<CredentialsPage />}/>
                     <Route path="/trades" element={<TradesPage />}/>
+                </Route>
+            </Route>
+
+            {/*Shared routes: any signed-in role (the backend still enforces the real role)*/}
+            <Route element={<ProtectedRoute />}>
+                <Route element={<Layout />}>
                     <Route path="/chat" element={<ChatRoute />}/>
                 </Route>
             </Route>

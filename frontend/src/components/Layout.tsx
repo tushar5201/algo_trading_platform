@@ -25,6 +25,7 @@ export default function Layout() {
         { to: '/admin',            label: 'Dashboard',   icon: LayoutDashboard },
         { to: '/admin/users',      label: 'Users',        icon: Users },
         { to: '/admin/strategies', label: 'Strategies',   icon: BookOpen },
+        { to: '/chat',             label: 'Assistant',    icon: Sparkles },
     ];
 
     const links = user?.role === 'admin' ? adminLinks : userLinks;
