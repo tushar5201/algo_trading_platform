@@ -34,6 +34,16 @@ export const tradeQueue = new Queue("trade-executor", {
     },
 });
 
+// Orders the user approved in the chat. attempts: 1 on purpose: an order is never retried by itself.
+export const manualOrderQueue = new Queue("manual-orders", {
+    connection: queueConnection,
+    defaultJobOptions: {
+        attempts: 1,
+        removeOnComplete: { count: 500 },
+        removeOnFail: { count: 500 },
+    },
+});
+
 // Queue event listeners
 export const strategyQueueEvents = new QueueEvents("strategy-runner", { connection: queueConnection });
 export const tradeQueueEvents = new QueueEvents("trade-executor", { connection: queueConnection });

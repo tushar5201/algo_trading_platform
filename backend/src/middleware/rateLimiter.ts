@@ -176,3 +176,31 @@ export const killSwitchLimiter = makeLimiter({
     message: "Too many kills attempts. wait 60 secs",
     keyFn: byUserOrIp,
 });
+
+// Manual orders. Creating a proposal is cheap but must not be spammed.
+export const proposalCreateLimiter = makeLimiter({
+    prefix: "proposal-create",
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    message: "Too many order proposals. Please try again later.",
+    keyFn: byUserOrIp,
+});
+
+export const proposalReadLimiter = makeLimiter({
+    prefix: "proposal-read",
+    windowMs: 60 * 1000,
+    max: 60,
+    message: "Too many requests. Please slow down.",
+    keyFn: byUserOrIp,
+});
+
+// Approving asks for the password again, so only FAILED attempts count here (a good one is given back).
+export const proposalApproveLimiter = makeLimiter({
+    prefix: "proposal-approve",
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    message: "Too many failed approval attempts. Please try again in 15 minutes.",
+    keyFn: byUserOrIp,
+    skipSuccessfulRequests: true,
+});
+

@@ -27,4 +27,17 @@ export interface NotificationJob {
     timestamp: string;
 }
 
-export type AnyJob = StrategyRunJob | NotificationJob;
+
+// Manual order job
+// Published by: the approve endpoint, after the user confirmed with their password
+// Consumed by: Python engine (manual-orders queue). The job only points at the proposal. The engine
+// reads the real order parameters from the proposal document and checks paramsHash.
+export interface ManualOrderJob {
+    jobType: 'MANUAL_ORDER';
+    proposalId: string;
+    userId: string;
+    paramsHash: string;
+    timestamp: string;
+}
+
+export type AnyJob = StrategyRunJob | NotificationJob | ManualOrderJob;

@@ -5,7 +5,7 @@ import { env } from "./config/env";
 import { redis } from "./config/redis";
 import { startScheduler, stopScheduler } from "./queues/scheduler";
 import { startTradeCacheInvalidator, stopTradeCacheInvalidator } from "./services/cacheInvalidator.service";
-import { strategyQueue, strategyQueueEvents, tradeQueue, tradeQueueEvents } from "./queues";
+import { manualOrderQueue, strategyQueue, strategyQueueEvents, tradeQueue, tradeQueueEvents } from "./queues";
 import mongoose from "mongoose";
 
 const start = async (): Promise<void> => {
@@ -33,7 +33,7 @@ const start = async (): Promise<void> => {
         try {
             await app.close();
             await Promise.allSettled([
-                strategyQueue.close(), tradeQueue.close(),
+                strategyQueue.close(), tradeQueue.close(), manualOrderQueue.close(),
                 strategyQueueEvents.close(), tradeQueueEvents.close()
             ]);
             await mongoose.disconnect();

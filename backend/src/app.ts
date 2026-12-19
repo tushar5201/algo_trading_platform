@@ -8,6 +8,7 @@ import adminRoutes from "./routes/admin.routes";
 import userRoutes from "./routes/user.routes";
 import tradesRoutes from "./routes/trades.routes";
 import chatRoutes from "./routes/chat.routes";
+import proposalRoutes from "./routes/proposals.routes";
 import { env } from "./config/env";
 import "./http";
 import Fastify, { FastifyInstance } from "fastify";
@@ -68,6 +69,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     app.register(userRoutes, { prefix: "/api/user" });
     app.register(tradesRoutes, { prefix: "/api/trades" });
     app.register(chatRoutes, { prefix: "/api/chat" });
+    app.register(proposalRoutes, { prefix: "/api/proposals" });
 
     return app;
 }

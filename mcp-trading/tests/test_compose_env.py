@@ -46,3 +46,8 @@ def test_backend_keeps_what_it_needs_and_drops_model_keys():
     for name in ("NVIDIA_API_KEY", "GROQ_API_KEY", "AGENT_LLM_MODEL", "AGENT_FALLBACK_MODELS"):
         assert env.get(name) == "", f"backend must blank {name}"
     assert "AGENT_URL" not in env and "AGENT_INTERNAL_KEY" not in env
+
+
+def test_the_agent_kill_switch_is_wired_from_the_shared_env_to_the_agent():
+    # Without this line, AGENT_KILL_SWITCH=true in .env would do nothing: the agent has no env_file.
+    assert "AGENT_KILL_SWITCH" in env_of("agent")
