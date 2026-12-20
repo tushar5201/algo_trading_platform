@@ -6,9 +6,19 @@ makes a tool visible that then answers 403.
 """
 import base64
 import json
+import os
 
 # Tools only an admin may see. The backend enforces the same rule; this removes the temptation.
 ADMIN_TOOLS = frozenset({"get_health"})
+
+# The one tool that creates a DRAFT order for the user to approve. It places nothing. It is only
+# listed while manual orders are switched on, and only to a user (the backend allows proposals for
+# the user role only). Anyone else never sees it.
+DRAFT_TOOLS = frozenset({"propose_order"})
+
+
+def manual_orders_enabled() -> bool:
+    return os.getenv("MANUAL_ORDERS_ENABLED", "false").strip().lower() == "true"
 
 
 def role_from_token(token: str) -> str | None:

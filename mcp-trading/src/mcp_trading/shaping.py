@@ -76,3 +76,15 @@ def health(payload: dict[str, Any]) -> dict[str, Any]:
     checks = {name: (c or {}).get("status") for name, c in (d.get("checks") or {}).items()}
     return {"status": d.get("status"), "checks": checks,
             "killSwitchActive": bool(d.get("killSwitchActive"))}
+
+
+PROPOSAL_FIELDS = ("id", "status", "symbol", "side", "qty", "limitPrice", "stopLoss", "takeProfit",
+                   "notional", "expiresAt")
+
+
+def proposal(payload: dict[str, Any]) -> dict[str, Any]:
+    p = (payload.get("data") or {}).get("proposal") or {}
+    out = {k: p[k] for k in PROPOSAL_FIELDS if k in p}
+    out["note"] = ("DRAFT ONLY. Nothing has been placed. The user must approve it on the approval "
+                   "card with their password. Do not say the order was placed.")
+    return out

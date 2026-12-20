@@ -22,7 +22,7 @@ jest.mock("../../models/Strategy", () => ({ Strategy: { find: jest.fn() } }));
 jest.mock("../../services/audit.service", () => ({ writeAuditLog: jest.fn(async () => undefined) }));
 jest.mock("../../services/orderProposal.service", () => ({
     ...(jest.requireActual("../../services/orderProposal.service") as object),
-    createProposal: jest.fn(), getProposal: jest.fn(), approveProposal: jest.fn(), rejectProposal: jest.fn(),
+    createProposal: jest.fn(), getOpenProposal: jest.fn(), getProposal: jest.fn(), approveProposal: jest.fn(), rejectProposal: jest.fn(),
 }));
 
 import type { FastifyInstance } from "fastify";
@@ -150,5 +150,23 @@ describe("GET and reject", () => {
         const res = await post(`/api/proposals/${PROPOSAL}/reject`, {});
         expect(res.statusCode).toBe(200);
         expect(S.rejectProposal).toHaveBeenCalledWith(ID, PROPOSAL);
+    });
+});
+
+describe("GET /api/proposals/open", () => {
+    it("answers with my open proposal and is not mistaken for an id", async () => {
+        S.getOpenProposal.mockResolvedValue(view);
+        const res = await app.inject({ method: "GET", url: "/api/proposals/open", headers: auth });
+        expect(res.statusCode).toBe(200);
+        expect(res.json().data.proposal).toEqual(view);
+        expect(S.getOpenProposal).toHaveBeenCalledWith(ID);
+        expect(S.getProposal).not.toHaveBeenCalled();
+    });
+
+    it("answers null when there is none, and needs a token", async () => {
+        S.getOpenProposal.mockResolvedValue(null);
+        const ok = await app.inject({ method: "GET", url: "/api/proposals/open", headers: auth });
+        expect(ok.json().data.proposal).toBeNull();
+        expect((await app.inject({ method: "GET", url: "/api/proposals/open" })).statusCode).toBe(401);
     });
 });

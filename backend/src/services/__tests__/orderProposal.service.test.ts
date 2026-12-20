@@ -51,7 +51,7 @@ import { User } from "../../models/User";
 import { manualOrderQueue } from "../../queues";
 import { writeAuditLog } from "../audit.service";
 import {
-    approveProposal, createProposal, getProposal, hashParams, istDayStartUtc, rejectProposal,
+    approveProposal, createProposal, getOpenProposal, getProposal, hashParams, istDayStartUtc, rejectProposal,
 } from "../orderProposal.service";
 
 type Fn = jest.Mock<(...a: any[]) => any>;
@@ -309,5 +309,28 @@ describe("istDayStartUtc", () => {
     it("starts the day at 00:00 in India, which is 18:30 UTC the day before", () => {
         expect(istDayStartUtc(new Date("2026-12-18T05:00:00Z")).toISOString()).toBe("2026-12-17T18:30:00.000Z");
         expect(istDayStartUtc(new Date("2026-12-18T19:00:00Z")).toISOString()).toBe("2026-12-18T18:30:00.000Z");
+    });
+});
+
+describe("getOpenProposal", () => {
+    it("returns my pending proposal, and null when I have none", async () => {
+        expect(await getOpenProposal(ME)).toBeNull();
+        const id = await draft();
+        expect(((await getOpenProposal(ME)) as any).id).toBe(id);
+    });
+
+    it("never returns another user's proposal", async () => {
+        await createProposal(OTHER, good);
+        expect(await getOpenProposal(ME)).toBeNull();
+    });
+
+    it("does not return one that is decided, and marks a stale one EXPIRED", async () => {
+        const id = await draft();
+        await rejectProposal(ME, id);
+        expect(await getOpenProposal(ME)).toBeNull();
+        await draft();
+        rows.at(-1).expiresAt = new Date(Date.now() - 1000);
+        expect(await getOpenProposal(ME)).toBeNull();
+        expect(rows.at(-1).status).toBe("EXPIRED");
     });
 });

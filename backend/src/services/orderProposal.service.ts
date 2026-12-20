@@ -152,6 +152,14 @@ export async function createProposal(userId: string, body: unknown) {
     return toPublic(doc);
 }
 
+/** The user's open (PENDING, not expired) proposal, or null. There is at most one: a new one replaces the old. */
+export async function getOpenProposal(userId: string) {
+    const p = await OrderProposal.findOne({ userId: new mongoose.Types.ObjectId(userId), status: "PENDING" });
+    if (!p) return null;
+    await expireIfNeeded(p);
+    return p.status === "PENDING" ? toPublic(p) : null;
+}
+
 export async function getProposal(userId: string, id: string) {
     const p = await loadOwned(userId, id);
     await expireIfNeeded(p);

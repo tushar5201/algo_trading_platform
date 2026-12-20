@@ -51,3 +51,16 @@ def test_backend_keeps_what_it_needs_and_drops_model_keys():
 def test_the_agent_kill_switch_is_wired_from_the_shared_env_to_the_agent():
     # Without this line, AGENT_KILL_SWITCH=true in .env would do nothing: the agent has no env_file.
     assert "AGENT_KILL_SWITCH" in env_of("agent")
+
+
+def test_manual_orders_switch_reaches_the_tool_server_and_is_off_by_default():
+    # mcp-trading lists propose_order only while this is "true". The default must be false.
+    assert env_of("mcp-trading")["MANUAL_ORDERS_ENABLED"] == "${MANUAL_ORDERS_ENABLED:-false}"
+
+
+def test_the_agent_is_told_it_can_only_draft_orders_never_place_them():
+    prompt = env_of("agent")["AGENT_EXTRA_PROMPT"]
+    low = " ".join(prompt.lower().split())
+    assert "never place, change or cancel an order yourself" in low
+    assert "propose_order" in low and "never say the order was placed" in low
+    assert "never guess" in low and "approval card" in low

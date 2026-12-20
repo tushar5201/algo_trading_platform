@@ -1,12 +1,16 @@
 import { Request, Response } from "../http";
 import { assertObjectId } from "../utils/pagination";
 import {
-    approveInput, approveProposal, createProposal, getProposal, rejectProposal,
+    approveInput, approveProposal, createProposal, getOpenProposal, getProposal, rejectProposal,
 } from "../services/orderProposal.service";
 
 export const createProposalHandler = async (req: Request, res: Response): Promise<void> => {
     const proposal = await createProposal(req.user!.userId, req.body);
     res.status(201).json({ success: true, data: { proposal } });
+};
+
+export const openProposalHandler = async (req: Request, res: Response): Promise<void> => {
+    res.json({ success: true, data: { proposal: await getOpenProposal(req.user!.userId) } });
 };
 
 export const getProposalHandler = async (req: Request, res: Response): Promise<void> => {
