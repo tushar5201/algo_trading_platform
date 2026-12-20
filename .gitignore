@@ -1,20 +1,33 @@
-__pycache__
+# Python cache
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+
+# Node
 node_modules/
 dist/
+
+# Environment
 .env
 .env.*
 !.env.example
-*.log
-.idea/
-.pytest_cache
 
+# Logs
+*.log
+
+# IDE
+.idea/
+
+# Testing and cache
+.pytest_cache/
+.ruff_cache/
+
+# Evaluation
 baseline-*.json
 diag-*.json
-evals/results
-.ruff_cache/
-*.egg-info/
-.venv/
+evals/results/
 
-.ruff_cache/
+# Python environment
 *.egg-info/
 .venv/

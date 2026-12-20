@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     use_mock_broker: bool = False
 
     allow_after_hours_orders: bool = True
+    
+    # Manual orders (the user approves an order in the chat). Off unless MANUAL_ORDERS_ENABLED=true.
+    manual_orders_enabled: bool = True
+    # An approval older than this is refused: the price the user saw is no longer the price.
+    manual_order_max_age_seconds: int = 300
 
     # MongoDB
     mongo_uri: str = ''

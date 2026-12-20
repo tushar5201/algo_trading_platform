@@ -13,6 +13,7 @@ from src.broker.circuit_breaker import is_any_breaker_open
 from src.db.redis_client import get_redis
 from src.broker.kotak_neo import KotakAuthError
 from src.db.mongo import get_db
+from src.execution.manual_orders import MANUAL_QUEUE, ManualOrderProcessor
 from src.execution.order_manager import OrderManager
 from src.strategies.base import StrategyContext
 from src.strategies.registry import get_strategy
@@ -45,7 +46,9 @@ class StrategyWorker:
 
     def __init__(self):
         self.order_manager = OrderManager()
+        self.manual_orders = ManualOrderProcessor(self.order_manager)
         self._strategy_worker: Worker | None = None
+        self._manual_worker: Worker | None = None
         self._stop_event= asyncio.Event()
 
     async def start(self) -> None:
@@ -55,7 +58,15 @@ class StrategyWorker:
             {"connection": _redis_opts(), "concurrency": STRATEGY_CONCURRENCY},
         )
 
-        log.info("worker.listening", strategy_queue=STRATEGY_QUEUE, concurrency=STRATEGY_CONCURRENCY)
+        # One manual order at a time, on its own queue (attempts: 1 on the backend side, never retried).
+        self._manual_worker = Worker(
+            MANUAL_QUEUE,
+            self._handle_manual_job,
+            {"connection": _redis_opts(), "concurrency": 1},
+        )
+
+        log.info("worker.listening", strategy_queue=STRATEGY_QUEUE, concurrency=STRATEGY_CONCURRENCY,
+                 manual_queue=MANUAL_QUEUE)
         await self._stop_event.wait()
         await self._close_worker()
 
@@ -64,6 +75,11 @@ class StrategyWorker:
         self._stop_event.set()
 
     async def _close_worker(self) -> None:
+        if self._manual_worker:
+            try:
+                await self._manual_worker.close()
+            finally:
+                self._manual_worker = None
         if self._strategy_worker:
             try:
                 await self._strategy_worker.close()
@@ -73,6 +89,10 @@ class StrategyWorker:
     # ------------------------------------------------------------------ #
     #  Job handlers — called by bullmq Worker with a Job instance         #
     # ------------------------------------------------------------------ #
+
+    async def _handle_manual_job(self, job: Job, job_token: str) -> dict:
+        log.info("manual_job.start", job_id=job.id)
+        return await self.manual_orders.process(job.data)
 
     async def _handle_strategy_job(self, job: Job, job_token: str) -> dict:
         data: dict = job.data
@@ -240,4 +260,3 @@ class StrategyWorker:
             3600,
             "Kotak session expired. Please re-authenticate via dashboard",
         )
-

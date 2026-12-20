@@ -29,6 +29,14 @@ class FakeCollection:
                 d.update(update.get("$set", {}))
                 return
 
+    async def find_one_and_update(self, query, update, return_document=None, **kw):
+        """Equality filters only, which is all the engine uses. One step, like Mongo."""
+        for d in self.docs:
+            if all(d.get(k) == v for k, v in query.items()):
+                d.update(update.get("$set", {}))
+                return dict(d)
+        return None
+
     def by_id(self, _id):
         return next(d for d in self.docs if d["_id"] == _id)
 
