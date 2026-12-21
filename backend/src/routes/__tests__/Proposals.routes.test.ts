@@ -28,6 +28,7 @@ jest.mock("../../services/orderProposal.service", () => ({
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../app";
 import { redis } from "../../config/redis";
+import { env } from "../../config/env";
 import { AppError } from "../../middleware/errorhandler";
 import { User } from "../../models/User";
 import { signToken } from "../../services/auth.service";
@@ -168,5 +169,20 @@ describe("GET /api/proposals/open", () => {
         const ok = await app.inject({ method: "GET", url: "/api/proposals/open", headers: auth });
         expect(ok.json().data.proposal).toBeNull();
         expect((await app.inject({ method: "GET", url: "/api/proposals/open" })).statusCode).toBe(401);
+    });
+});
+
+describe("GET /api/proposals/open: the enabled flag", () => {
+    it("tells the UI whether manual orders are switched on", async () => {
+        S.getOpenProposal.mockResolvedValue(null);
+        const off = await app.inject({ method: "GET", url: "/api/proposals/open", headers: auth });
+        expect(off.json().data.enabled).toBe(false);
+        env.MANUAL_ORDERS_ENABLED = true;
+        try {
+            const on = await app.inject({ method: "GET", url: "/api/proposals/open", headers: auth });
+            expect(on.json().data.enabled).toBe(true);
+        } finally {
+            env.MANUAL_ORDERS_ENABLED = false;
+        }
     });
 });

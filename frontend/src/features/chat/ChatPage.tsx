@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, Clock, PanelLeft, ShieldCheck, TrendingUp, Wallet } from 'lucide-react';
+import { useStore } from 'zustand';
 import { useAuthStore } from '../../store/authStore';
+import ProposalCard from '../orders/ProposalCard';
+import { tradingOrdersApi } from '../orders/tradingOrdersApi';
+import { useOrders } from '../orders/useOrders';
 import { ChatContext } from './chatContext';
-import { createChatStore } from './store';
+import { createChatStore, type Message } from './store';
 import { tradingChatApi } from './tradingChatApi';
 import ChatPanel, { type Suggestion } from './components/ChatPanel';
 import ConversationList from './components/ConversationList';
@@ -15,11 +19,21 @@ const SUGGESTIONS: Suggestion[] = [
     { title: 'Risk limits', hint: 'Daily loss and trade limits', prompt: 'What are my risk limits and is auto trading on?', icon: ShieldCheck },
 ];
 
+/** How many times the assistant has just drafted an order. When it grows, the approval card looks for the new draft. */
+const countDrafts = (messages: Message[]) =>
+    messages.reduce((n, m) => n + m.tools.filter((t) => t.name.endsWith('propose_order') && t.status === 'ok').length, 0);
+
+// A new session per user, so a card or a conversation never carries over to another account.
 export default function ChatPage() {
     const userId = useAuthStore((s) => s.user?.id);
+    return <ChatSession key={userId ?? 'anonymous'} userId={userId} />;
+}
+
+function ChatSession({ userId }: { userId: string | undefined }) {
     // One store per user, with a per-user storage key: accounts never share a conversation list.
     const store = useMemo(() => createChatStore(tradingChatApi, `chat.conversations.${userId ?? 'anonymous'}`), [userId]);
     const [open, setOpen] = useState(() => window.innerWidth >= 768);
+    const orders = useOrders(tradingOrdersApi, useStore(store, (st) => countDrafts(st.messages)));
     useEffect(() => {
         void store.getState().sync();
     }, [store]);
@@ -38,13 +52,30 @@ export default function ChatPage() {
                     </button>
                     <Activity className="size-4 text-brand-600" />
                     <span className="text-sm font-semibold text-gray-900 dark:text-white">Assistant</span>
-                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-400">
-                        read-only
+                    <span
+                        title={orders.enabled ? 'The assistant can draft an order. Nothing is placed until you approve it with your password.' : 'The assistant only reads your data.'}
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${orders.enabled
+                            ? 'bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+                            : 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-400'}`}
+                    >
+                        {orders.enabled ? 'drafts orders' : 'read-only'}
                     </span>
                 </header>
                 <div className="relative flex min-h-0 flex-1">
                     <ConversationList open={open} onClose={() => setOpen(false)} />
-                    <ChatPanel suggestions={SUGGESTIONS} />
+                    <ChatPanel
+                        suggestions={SUGGESTIONS}
+                        dock={orders.proposal && (
+                            <ProposalCard
+                                proposal={orders.proposal}
+                                busy={orders.busy}
+                                error={orders.error}
+                                onApprove={orders.approve}
+                                onReject={() => void orders.reject()}
+                                onDismiss={orders.dismiss}
+                            />
+                        )}
+                    />
                 </div>
             </div>
         </ChatContext.Provider>

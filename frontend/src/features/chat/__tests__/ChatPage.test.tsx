@@ -32,6 +32,9 @@ const routedFetch = (url: string, init?: RequestInit) => {
         listCalls.push({ headers });
         return Promise.resolve(new Response(JSON.stringify({ conversations: serverChats }), { status: listStatus }));
     }
+    if (url === '/api/proposals/open') {
+        return Promise.resolve(new Response(JSON.stringify({ success: true, data: { proposal: null, enabled: false } })));
+    }
     if (init?.method === 'DELETE') {
         deleteCalls.push({ url, headers });
         return Promise.resolve(new Response(JSON.stringify({ deleted: true })));

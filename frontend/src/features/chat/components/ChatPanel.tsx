@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType } from 'react';
+import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
 import { useChat } from '../chatContext';
 import Composer from './Composer';
@@ -11,7 +11,8 @@ export interface Suggestion {
     icon: ComponentType<{ className?: string }>;
 }
 
-export default function ChatPanel({ suggestions }: { suggestions: Suggestion[] }) {
+/** `dock` is an optional slot right above the composer (the order approval card). */
+export default function ChatPanel({ suggestions, dock }: { suggestions: Suggestion[]; dock?: ReactNode }) {
     const messages = useChat((s) => s.messages);
     const streaming = useChat((s) => s.streaming);
     const activeId = useChat((s) => s.activeId);
@@ -100,6 +101,7 @@ export default function ChatPanel({ suggestions }: { suggestions: Suggestion[] }
             </div>
             <div className="px-4 pb-4 pt-1 md:px-8">
                 <div className="mx-auto max-w-3xl">
+                    {dock}
                     <Composer streaming={streaming} onSend={send} onStop={stop} />
                     <p className="mt-2 text-center text-xs text-gray-500">
                         {disclaimer ?? 'Enter to send, Shift+Enter for a new line'}

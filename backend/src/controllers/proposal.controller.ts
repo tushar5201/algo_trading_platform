@@ -1,3 +1,4 @@
+import { env } from "../config/env";
 import { Request, Response } from "../http";
 import { assertObjectId } from "../utils/pagination";
 import {
@@ -10,7 +11,8 @@ export const createProposalHandler = async (req: Request, res: Response): Promis
 };
 
 export const openProposalHandler = async (req: Request, res: Response): Promise<void> => {
-    res.json({ success: true, data: { proposal: await getOpenProposal(req.user!.userId) } });
+    // `enabled` lets the UI say whether the assistant may draft orders at all (MANUAL_ORDERS_ENABLED).
+    res.json({ success: true, data: { proposal: await getOpenProposal(req.user!.userId), enabled: env.MANUAL_ORDERS_ENABLED } });
 };
 
 export const getProposalHandler = async (req: Request, res: Response): Promise<void> => {
