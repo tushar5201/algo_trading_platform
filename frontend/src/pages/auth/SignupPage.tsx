@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, CheckCircle, Sun, Moon } from 'lucide-react';
 import { api } from '../../api/client';
+import { errorMessage } from '../../utils/errors';
 import { useThemeStore } from '../../store/themeStore';
 
 export default function SignupPage() {
@@ -18,8 +19,8 @@ export default function SignupPage() {
         try {
             await api.post('/auth/signup', form);
             setDone(true);
-        } catch (err: any) {
-            setError(err.response?.data?.message ?? 'Signup failed');
+        } catch (err) {
+            setError(errorMessage(err, 'Signup failed'));
         } finally {
             setLoading(false);
         }
@@ -85,7 +86,7 @@ export default function SignupPage() {
                                             type={type}
                                             className="input-base"
                                             placeholder={placeholder}
-                                            value={(form as any)[key]}
+                                            value={form[key as keyof typeof form]}
                                             onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
                                             required
                                         />

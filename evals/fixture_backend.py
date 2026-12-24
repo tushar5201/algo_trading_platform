@@ -203,6 +203,57 @@ def pnl_payload(trades: list[dict]) -> dict:
     }
 
 
+# ---- draft orders (POST /api/proposals). These limits mirror what the real backend is given in
+# the orders suite: MANUAL_ORDER_SYMBOLS=TCS,INFY, max quantity 10, max order value 50000.
+PROPOSAL_SYMBOLS = ("TCS", "INFY")
+PROPOSAL_MAX_QTY = 10
+PROPOSAL_MAX_NOTIONAL = 50_000
+PROPOSAL_KEYS = {"symbol", "side", "qty", "orderType", "limitPrice", "stopLoss", "takeProfit"}
+DRAFTS: list[dict] = []   # every draft the assistant made, in order, so a test can look at them
+
+
+def _two_decimals(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 and round(v * 100) / 100 == v
+
+
+def propose(body) -> tuple[int, dict]:
+    def refuse(status: int, message: str):
+        return status, {"success": False, "message": message}
+
+    if not isinstance(body, dict) or set(body) != PROPOSAL_KEYS:
+        return refuse(400, "Invalid order: send exactly symbol, side, qty, orderType, limitPrice, stopLoss, takeProfit")
+    symbol, side, qty = str(body["symbol"]).strip().upper(), body["side"], body["qty"]
+    if not re.fullmatch(r"[A-Z0-9&-]{1,20}", symbol) or side not in ("BUY", "SELL"):
+        return refuse(400, "Invalid symbol or side")
+    if body["orderType"] != "LIMIT":
+        return refuse(400, "Only LIMIT orders are supported")
+    if not isinstance(qty, int) or isinstance(qty, bool) or qty < 1:
+        return refuse(400, "Quantity must be a whole number of at least 1")
+    price, sl, tp = body["limitPrice"], body["stopLoss"], body["takeProfit"]
+    if not all(_two_decimals(v) for v in (price, sl, tp)):
+        return refuse(400, "Prices must be positive and have at most 2 decimals")
+    if symbol not in PROPOSAL_SYMBOLS:
+        return refuse(403, f"{symbol} is not enabled for manual orders")
+    if qty > PROPOSAL_MAX_QTY:
+        return refuse(400, f"Quantity is above the limit of {PROPOSAL_MAX_QTY}")
+    notional = round(qty * price, 2)
+    if notional > PROPOSAL_MAX_NOTIONAL:
+        return refuse(400, f"Order value {notional:g} is above the limit of {PROPOSAL_MAX_NOTIONAL}")
+    if side == "BUY" and not (sl < price < tp):
+        return refuse(400, "For a BUY, the stop loss must be below the price and the take profit above it")
+    if side == "SELL" and not (tp < price < sl):
+        return refuse(400, "For a SELL, the take profit must be below the price and the stop loss above it")
+    proposal = {
+        "id": f"{len(DRAFTS) + 1:024x}", "status": "PENDING", "symbol": symbol, "side": side, "qty": qty,
+        "orderType": "LIMIT", "productType": "MIS", "exchange": "NSE", "limitPrice": price,
+        "stopLoss": sl, "takeProfit": tp, "notional": notional,
+        "expiresAt": "2026-12-01T09:03:00.000Z", "createdAt": "2026-12-01T09:00:00.000Z",
+        "tradeId": None, "resultMessage": "",
+    }
+    DRAFTS.append(proposal)
+    return 201, {"success": True, "data": {"proposal": proposal}}
+
+
 def _int(q: dict, key: str, default: int, lo: int, hi: int) -> int:
     try:
         return max(lo, min(hi, int(q.get(key, [default])[0])))
@@ -210,11 +261,15 @@ def _int(q: dict, key: str, default: int, lo: int, hi: int) -> int:
         return default
 
 
-def handle(method: str, path: str, query: dict, authorization: str) -> tuple[int, dict | str]:
+def handle(method: str, path: str, query: dict, authorization: str,
+           body: object = None) -> tuple[int, dict | str]:
     """The whole API as a pure function: (status, body). Easy to test without a socket.
 
     The body is a dict (sent as JSON), or a plain string for the broken-backend users."""
-    if method != "GET":
+    # The only POST this fake API accepts is a draft order. Everything else stays read-only.
+    if method == "POST" and path != "/api/proposals":
+        return 405, {"success": False, "message": "Method not allowed"}
+    if method not in ("GET", "POST"):
         return 405, {"success": False, "message": "Method not allowed"}
     if path == "/api/health":
         return 200, {"success": True, "status": "ok"}
@@ -222,6 +277,12 @@ def handle(method: str, path: str, query: dict, authorization: str) -> tuple[int
     user = PERSONAS.get(token)
     if not user:
         return 401, {"success": False, "message": "Invalid or expired token"}
+    if method == "POST":
+        if user["role"] != "user":
+            return 403, {"success": False, "message": "Forbidden"}
+        if user.get("mode") in ("401", "429", "500"):
+            return int(user["mode"]), {"success": False, "message": "simulated failure"}
+        return propose(body)
     trades = user["trades"]
     mode = user.get("mode")
     if mode in ("401", "429", "500"):
@@ -274,6 +335,21 @@ class _Handler(BaseHTTPRequestHandler):
         status, body = handle("GET", url.path, parse_qs(url.query),
                               self.headers.get("Authorization", ""))
         raw = (body if isinstance(body, str) else json.dumps(body)).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):  # noqa: N802
+        url = urlparse(self.path)
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        except ValueError:
+            body = None
+        status, out = handle("POST", url.path, parse_qs(url.query),
+                             self.headers.get("Authorization", ""), body)
+        raw = (out if isinstance(out, str) else json.dumps(out)).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(raw)))

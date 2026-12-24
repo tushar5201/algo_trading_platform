@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { X, Key, AlertCircle, CheckCircle, Loader2, ChevronRight } from 'lucide-react';
 import { api } from '../api/client';
+import { errorMessage } from '../utils/errors';
 
 type Step = 'totp' | 'mpin' | 'done';
 
@@ -35,7 +36,7 @@ export default function KotakSessionModal({ isOpen, onClose, onSessionActivated 
         let mounted = true;
         api.get('/user/credentials')
             .then(r => r.data.data)
-            .then((data: any) => {
+            .then((data: Record<string, string> | null) => {
                 if (!mounted) return;
                 if (data) {
                     setForm(f => ({ ...f, ...data }));
@@ -48,8 +49,11 @@ export default function KotakSessionModal({ isOpen, onClose, onSessionActivated 
         return () => { mounted = false; };
     }, [isOpen]);
 
-    // Reset state when modal closes
-    useEffect(() => {
+    // Reset the progress when the modal closes (typed credentials are kept, as before).
+    // This is noticed while rendering instead of in an effect.
+    const [wasOpen, setWasOpen] = useState(isOpen);
+    if (isOpen !== wasOpen) {
+        setWasOpen(isOpen);
         if (!isOpen) {
             setStep('totp');
             setMsg('');
@@ -57,7 +61,7 @@ export default function KotakSessionModal({ isOpen, onClose, onSessionActivated 
             setMpin('');
             setIsLoading(false);
         }
-    }, [isOpen]);
+    }
 
     const handleSubmitTOTP = useCallback(async () => {
         clear();
@@ -82,8 +86,8 @@ export default function KotakSessionModal({ isOpen, onClose, onSessionActivated 
             });
             setMsg('TOTP accepted. Now enter your MPIN.');
             setStep('mpin');
-        } catch (e: any) {
-            setErr(e.response?.data?.message ?? 'TOTP submission failed');
+        } catch (e) {
+            setErr(errorMessage(e, 'TOTP submission failed'));
         } finally {
             setIsLoading(false);
         }
@@ -101,8 +105,8 @@ export default function KotakSessionModal({ isOpen, onClose, onSessionActivated 
                 onSessionActivated();
                 onClose();
             }, 1000);
-        } catch (e: any) {
-            setErr(e.response?.data?.message ?? 'MPIN failed');
+        } catch (e) {
+            setErr(errorMessage(e, 'MPIN failed'));
         } finally {
             setIsLoading(false);
         }

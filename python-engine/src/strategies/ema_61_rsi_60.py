@@ -132,7 +132,7 @@ def evaluate_frame(symbol: str, df: pd.DataFrame) -> Optional[dict]:
     }
 
 class Ema61Rsi60(BaseStrategy):
-    run_times = ["15:20"]
+    run_times = ["09:20"]
     max_open_positions = TOP_N_TO_TRADE
 
     @property

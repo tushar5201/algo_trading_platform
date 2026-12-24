@@ -1,5 +1,4 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, useEffect } from 'react';
 import {
     TrendingUp, Activity, Zap,
     ZapOff, RefreshCw, AlertCircle,
@@ -13,6 +12,7 @@ import { useAuthStore } from '../../store/authStore';
 import clsx from 'clsx';
 import type {PnLSummary, Trade} from "../../types";
 import KotakSessionModal from '../../components/KotakSessionModal';
+import { useAlertOpen } from '../../hooks/useAlertOpen';
 
 // ── Sub-components ───────────────────────────────────────────────────────────
 
@@ -95,7 +95,6 @@ function TradeRow({ trade }: { trade: Trade }) {
 export default function DashboardPage() {
     const { user, setAuth } = useAuthStore();
     const qc                = useQueryClient();
-    const [showSessionModal, setShowSessionModal] = useState(false);
 
     const { data: pnlData } = useQuery({
         queryKey: ['pnl'],
@@ -124,12 +123,9 @@ export default function DashboardPage() {
         qc.invalidateQueries({ queryKey: ['kotak-session'] });
     };
 
-    // Auto-show modal when session expires or auth error occurs
-    useEffect(() => {
-        if (sessionData && !sessionData.hasActiveSession && sessionData.lastError) {
-            setShowSessionModal(true);
-        }
-    }, [sessionData?.hasActiveSession, sessionData?.lastError]);
+    // Opens by itself when the broker session has expired or login failed; the user can still open it by hand.
+    const needsBrokerLogin = !!sessionData && !sessionData.hasActiveSession && !!sessionData.lastError;
+    const [showSessionModal, setShowSessionModal] = useAlertOpen(needsBrokerLogin ? String(sessionData.lastError) : null);
 
     const toggleMutation = useMutation({
         mutationFn: () => api.patch('/user/toggle-trading'),
@@ -151,7 +147,7 @@ export default function DashboardPage() {
         lossTrades: 0, winRate: '0%', bestTrade: 0, worstTrade: 0,
     };
 
-    const chartData = pnlData?.byDay?.map((d: any) => ({
+    const chartData = pnlData?.byDay?.map((d: { _id: string; pnl: number; trades: number }) => ({
         date:   d._id,
         pnl:    d.pnl,
         trades: d.trades,

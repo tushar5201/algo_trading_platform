@@ -1,6 +1,7 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Users, Activity, AlertTriangle, Server, RefreshCw } from 'lucide-react';
 import { api } from '../../api/client';
+import type { AdminUser } from '../../types';
 import clsx from 'clsx';
 
 export default function AdminDashboard() {
@@ -41,7 +42,7 @@ export default function AdminDashboard() {
         if (window.confirm(msg)) killMutation.mutate(active);
     };
 
-    const pending = usersData?.users?.filter((u: any) => u.status === 'PENDING') ?? [];
+    const pending = usersData?.users?.filter((u: AdminUser) => u.status === 'PENDING') ?? [];
     const sr      = queueData?.strategyRunner ?? {};
     const te      = queueData?.tradeExecutor  ?? {};
 
@@ -181,7 +182,7 @@ export default function AdminDashboard() {
                     </h2>
                     {healthData ? (
                         <div className="space-y-3">
-                            {Object.entries(healthData.checks ?? {}).map(([key, val]: any) => (
+                            {Object.entries((healthData.checks ?? {}) as Record<string, { status?: string }>).map(([key, val]) => (
                                 <div key={key} className="flex items-center justify-between">
                   <span className="text-xs text-gray-600 dark:text-gray-400 capitalize">
                     {key}
@@ -212,7 +213,7 @@ export default function AdminDashboard() {
                         </h2>
                     </div>
                     <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {pending.map((u: any) => (
+                        {pending.map((u: AdminUser) => (
                             <li key={u._id} className="flex items-center gap-4 px-5 py-3">
                                 <div className="w-8 h-8 rounded-full bg-amber-100 dark:bg-amber-900/30
                                 flex items-center justify-center shrink-0">

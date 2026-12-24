@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Key, ShieldCheck, CheckCircle, AlertCircle, ChevronRight } from 'lucide-react';
 import { api } from '../../api/client';
+import { errorMessage } from '../../utils/errors';
 
 type Step = 'credentials' | 'mpin' | 'done';
 
@@ -48,7 +49,7 @@ export default function CredentialsPage() {
             setMsg('Credentials and TOTP accepted. Now enter your MPIN.');
             setStep('mpin');
         },
-        onError: (e: any) => setErr(e.response?.data?.message ?? 'Login failed'),
+        onError: (e) => setErr(errorMessage(e, 'Login failed')),
     });
 
     // Fetch stored credentials (if any) and prefill form
@@ -56,7 +57,7 @@ export default function CredentialsPage() {
         let mounted = true;
         api.get('/user/credentials')
             .then(r => r.data.data)
-            .then((data: any) => {
+            .then((data: Record<string, string> | null) => {
                 if (!mounted) return;
                 if (data) {
                     setForm(f => ({ ...f, ...data }));
@@ -79,7 +80,7 @@ export default function CredentialsPage() {
             setStep('done');
             qc.invalidateQueries({ queryKey: ['kotak-session'] });
         },
-        onError: (e: any) => setErr(e.response?.data?.message ?? 'MPIN failed'),
+        onError: (e) => setErr(errorMessage(e, 'MPIN failed')),
     });
 
     const clear = () => setErr('');
@@ -228,11 +229,11 @@ export default function CredentialsPage() {
                     {credentialsStored ? (
                         <div className="space-y-2">
                             <p className="text-sm text-gray-700 dark:text-gray-300">
-                                Using stored credentials for <strong>{(form as any).clientId}</strong>
+                                Using stored credentials for <strong>{form.clientId}</strong>
                             </p>
                             <p className="text-sm text-gray-500 dark:text-gray-400">
-                                Mobile: {((form as any).mobileNumber ?? '').length ?
-                                    `${(form as any).mobileNumber.slice(0, 6)}••••${(form as any).mobileNumber.slice(-2)}` : 'N/A'}
+                                Mobile: {(form.mobileNumber ?? '').length ?
+                                    `${form.mobileNumber.slice(0, 6)}••••${form.mobileNumber.slice(-2)}` : 'N/A'}
                             </p>
                             <button className="btn-secondary" onClick={() => setCredentialsStored(false)}>Use different credentials</button>
                         </div>
@@ -242,7 +243,7 @@ export default function CredentialsPage() {
                             label,
                             type,
                             ph,
-                            (form as any)[key],
+                            form[key as keyof typeof form],
                             value => setForm(f => ({ ...f, [key]: value })),
                         ))
                     )}
@@ -252,7 +253,7 @@ export default function CredentialsPage() {
                         label,
                         type,
                         ph,
-                        (form as any)[key],
+                        form[key as keyof typeof form],
                         value => setForm(f => ({ ...f, [key]: value })),
                         maxLength,
                     ))}

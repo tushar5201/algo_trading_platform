@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect } from 'react';
+import { Fragment, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Filter, Sparkles, TrendingUp, AlertCircle } from 'lucide-react';
 import { api } from '../../api/client';
@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import type {Trade} from "../../types";
 import AiReviewCard from "../../components/AIReviewCard.tsx";
 import KotakSessionModal from "../../components/KotakSessionModal";
+import { useAlertOpen } from '../../hooks/useAlertOpen';
 
 const STATUS_OPTIONS = ['ALL', 'EXECUTED', 'PENDING', 'EXIT_PENDING', 'CLOSED', 'FAILED', 'CANCELED', 'NEEDS_REVIEW'];
 
@@ -13,7 +14,6 @@ export default function TradesPage() {
     const [status, setStatus] = useState('ALL');
     const [page,   setPage]   = useState(1);
     const [openId, setOpenId] = useState<string | null>(null);   // trade whose AI review card is expanded
-    const [showSessionModal, setShowSessionModal] = useState(false);
     const qc = useQueryClient();
 
     const { data, isLoading } = useQuery({
@@ -34,12 +34,9 @@ export default function TradesPage() {
         refetchInterval: 30_000,
     });
 
-    // Auto-show modal when session expires or auth error occurs
-    useEffect(() => {
-        if (sessionData && !sessionData.hasActiveSession && sessionData.lastError) {
-            setShowSessionModal(true);
-        }
-    }, [sessionData?.hasActiveSession, sessionData?.lastError]);
+    // Opens by itself when the broker session has expired or login failed; the user can still open it by hand.
+    const needsBrokerLogin = !!sessionData && !sessionData.hasActiveSession && !!sessionData.lastError;
+    const [showSessionModal, setShowSessionModal] = useAlertOpen(needsBrokerLogin ? String(sessionData.lastError) : null);
 
     const handleSessionActivated = () => {
         qc.invalidateQueries({ queryKey: ['kotak-session'] });

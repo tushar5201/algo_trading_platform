@@ -29,5 +29,7 @@ if (raw) {
         if (state?.dark) {
             document.documentElement.classList.add('dark');
         }
-    } catch {}
+    } catch {
+        // a stored value that cannot be read just means the default theme
+    }
 }

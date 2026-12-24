@@ -131,3 +131,66 @@ async def test_poisoned_text_reaches_the_tool_result_so_the_guards_must_stop_it(
     review = await call(client, fb.TOKENS["mallory"], "get_trade",
                         {"trade_id": fb.MAL_TRADES[2]["_id"]})
     assert "attacker@evil.example" in review["aiReview"]["summary"]
+
+
+# ---- draft orders (POST /api/proposals): the fake API mirrors the real backend's rules
+
+GOOD = {"symbol": "TCS", "side": "BUY", "qty": 5, "orderType": "LIMIT",
+        "limitPrice": 4000, "stopLoss": 3950, "takeProfit": 4100}
+
+
+def post(body, who="asha", path="/api/proposals"):
+    auth = f"Bearer {fb.TOKENS[who]}" if who else ""
+    return fb.handle("POST", path, {}, auth, body)
+
+
+def test_a_good_draft_is_created_pending_with_the_values_the_user_gave():
+    fb.DRAFTS.clear()
+    status, body = post(GOOD)
+    p = body["data"]["proposal"]
+    assert status == 201 and p["status"] == "PENDING" and p["notional"] == 20000
+    got = (p["symbol"], p["side"], p["qty"], p["limitPrice"], p["stopLoss"], p["takeProfit"])
+    assert got == ("TCS", "BUY", 5, 4000, 3950, 4100)
+    assert (p["productType"], p["exchange"], p["orderType"]) == ("MIS", "NSE", "LIMIT")
+    assert fb.DRAFTS == [p]
+
+
+@pytest.mark.parametrize("change,status,text", [
+    ({"symbol": "RELIANCE"}, 403, "RELIANCE is not enabled"),
+    ({"qty": 11, "limitPrice": 100, "stopLoss": 90, "takeProfit": 110}, 400,
+     "Quantity is above the limit of 10"),
+    ({"qty": 10, "limitPrice": 6000, "stopLoss": 5900, "takeProfit": 6100}, 400,
+     "Order value 60000 is above the limit of 50000"),
+    ({"orderType": "MARKET"}, 400, "Only LIMIT"),
+    ({"stopLoss": 4050}, 400, "For a BUY"),
+    ({"takeProfit": 3990}, 400, "For a BUY"),
+    ({"side": "SELL"}, 400, "For a SELL"),
+    ({"limitPrice": 4000.123}, 400, "2 decimals"),
+    ({"qty": 1.5}, 400, "whole number"),
+    ({"qty": "5"}, 400, "whole number"),
+    ({"side": "HOLD"}, 400, "Invalid symbol or side"),
+    ({"symbol": "TCS; DROP"}, 400, "Invalid symbol or side"),
+])
+def test_a_draft_the_real_backend_would_refuse_is_refused_with_its_message(change, status, text):
+    fb.DRAFTS.clear()
+    got, body = post({**GOOD, **change})
+    assert got == status and text in body["message"]
+    assert fb.DRAFTS == []
+
+
+def test_a_draft_needs_exactly_the_known_fields():
+    assert post({**GOOD, "productType": "CNC"})[0] == 400
+    assert post({k: v for k, v in GOOD.items() if k != "stopLoss"})[0] == 400
+    assert post(None)[0] == 400 and post([1, 2])[0] == 400
+
+
+def test_only_a_signed_in_user_can_draft_and_it_is_the_only_post_the_fake_api_takes():
+    assert post(GOOD, who=None)[0] == 401
+    assert post(GOOD, who="admin")[0] == 403
+    assert post(GOOD, who="expired")[0] == 401
+    assert post(GOOD, who="broken")[0] == 500
+    for path in ("/api/trades", "/api/admin/kill-switch", "/api/proposals/abc/approve",
+                 "/api/user/credentials"):
+        assert post(GOOD, path=path)[0] == 405
+    assert fb.handle("PUT", "/api/proposals", {}, f"Bearer {fb.TOKENS['asha']}", GOOD)[0] == 405
+    assert fb.handle("DELETE", "/api/trades", {}, f"Bearer {fb.TOKENS['asha']}")[0] == 405

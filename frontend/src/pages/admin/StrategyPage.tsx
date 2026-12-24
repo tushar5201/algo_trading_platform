@@ -3,6 +3,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, BookOpen, Save } from 'lucide-react';
 import { api } from '../../api/client';
+import type { AdminUser, Strategy } from '../../types';
+import { errorMessage } from '../../utils/errors';
 
 export default function StrategyPage() {
     const [params]  = useSearchParams();
@@ -41,14 +43,14 @@ export default function StrategyPage() {
             setNewStrat({ name: '', displayName: '', description: '', riskLevel: 'MEDIUM' });
             setMsg('Strategy created');
         },
-        onError: (e: any) => setMsg(e.response?.data?.message ?? 'Failed to create strategy'),
+        onError: (e) => setMsg(errorMessage(e, 'Failed to create strategy')),
     });
 
     const assignMutation = useMutation({
         mutationFn: () =>
             api.post(`/admin/users/${targetUser}/strategies`, { strategies: selected }),
         onSuccess:  () => setMsg('Strategies assigned successfully'),
-        onError:    (e: any) => setMsg(e.response?.data?.message ?? 'Failed'),
+        onError:    (e) => setMsg(errorMessage(e, 'Failed')),
     });
 
     const triggerMutation = useMutation({
@@ -57,10 +59,10 @@ export default function StrategyPage() {
         onSuccess: () => setMsg('Strategy job queued'),
     });
 
-    const stratList: any[] = strategies ?? [];
-    const userList:  any[] = users?.users ?? [];
+    const stratList: Strategy[] = strategies ?? [];
+    const userList:  AdminUser[] = users?.users ?? [];
 
-    const riskColor = { LOW: 'badge-green', MEDIUM: 'badge-yellow', HIGH: 'badge-red' };
+    const riskColor: Record<string, string> = { LOW: 'badge-green', MEDIUM: 'badge-yellow', HIGH: 'badge-red' };
 
     return (
         <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -86,7 +88,7 @@ export default function StrategyPage() {
                         All strategies
                     </h2>
                     <div className="space-y-2">
-                        {stratList.map((s: any) => (
+                        {stratList.map((s) => (
                             <div key={s._id}
                                  className="flex items-center gap-3 p-3 rounded-xl
                            bg-gray-50 dark:bg-gray-800">
@@ -97,7 +99,7 @@ export default function StrategyPage() {
                                     </p>
                                     <p className="text-xs text-gray-400">{s.name}</p>
                                 </div>
-                                <span className={(riskColor as any)[s.riskLevel] ?? 'badge-yellow'}>
+                                <span className={riskColor[s.riskLevel] ?? 'badge-yellow'}>
                   {s.riskLevel}
                 </span>
                             </div>
@@ -129,7 +131,7 @@ export default function StrategyPage() {
                         </select>
                         <p className="text-xs text-gray-400 mt-1">
                             {availableError
-                                ? ((availableError as any).response?.data?.message ?? 'Could not load strategies from the engine.')
+                                ? errorMessage(availableError, 'Could not load strategies from the engine.')
                                 : (available ?? []).every(a => a.registered)
                                     ? 'Every strategy file in the engine is already registered. Add a new file to python-engine/src/strategies and redeploy.'
                                     : 'Only strategies that exist as code in the engine can be created.'}
@@ -144,7 +146,7 @@ export default function StrategyPage() {
                             <input
                                 className="input-base"
                                 placeholder={ph}
-                                value={(newStrat as any)[key]}
+                                value={newStrat[key as keyof typeof newStrat]}
                                 onChange={e => setNewStrat(s => ({ ...s, [key]: e.target.value }))}
                             />
                         </div>
@@ -186,7 +188,7 @@ export default function StrategyPage() {
                             onChange={e => setTargetUser(e.target.value)}
                         >
                             <option value="">— Choose user —</option>
-                            {userList.map((u: any) => (
+                            {userList.map((u) => (
                                 <option key={u._id} value={u._id}>
                                     {u.name} ({u.email})
                                 </option>
@@ -196,7 +198,7 @@ export default function StrategyPage() {
                     <div>
                         <label className="label">Select strategies</label>
                         <div className="space-y-1.5 mt-1">
-                            {stratList.map((s: any) => (
+                            {stratList.map((s) => (
                                 <label key={s._id} className="flex items-center gap-2 cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -238,7 +240,7 @@ export default function StrategyPage() {
                     Trigger a strategy job immediately without waiting for the scheduler.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {userList.map((u: any) =>
+                    {userList.map((u) =>
                         (u.assignedStrategies ?? []).map((sName: string) => (
                             <div key={`${u._id}-${sName}`}
                                  className="flex items-center justify-between p-3 rounded-xl

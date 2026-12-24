@@ -4,6 +4,7 @@ import { Activity, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore } from '../../store/themeStore';
 import { api } from '../../api/client';
+import { errorMessage } from '../../utils/errors';
 import { Sun, Moon } from 'lucide-react';
 
 export default function LoginPage() {
@@ -25,8 +26,8 @@ export default function LoginPage() {
             const { data } = await api.post('/auth/login', { email, password });
             setAuth(data.data.token, data.data.user);
             navigate(data.data.user.role === 'admin' ? '/admin' : '/');
-        } catch (err: any) {
-            setError(err.response?.data?.message ?? 'Login failed');
+        } catch (err) {
+            setError(errorMessage(err, 'Login failed'));
         } finally {
             setLoading(false);
         }

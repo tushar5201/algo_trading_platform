@@ -1,4 +1,5 @@
 """Which secrets from the shared root .env reach which service (docker-compose.yml)."""
+import re
 from pathlib import Path
 
 import yaml
@@ -58,9 +59,27 @@ def test_manual_orders_switch_reaches_the_tool_server_and_is_off_by_default():
     assert env_of("mcp-trading")["MANUAL_ORDERS_ENABLED"] == "${MANUAL_ORDERS_ENABLED:-false}"
 
 
+def test_the_agent_is_told_the_real_pages_of_the_app_and_not_to_invent_others():
+    """The prompt must name exactly the pages the sidebar has, so it never sends users to a screen
+    that does not exist (it once invented an "order placement screen")."""
+    layout = (ROOT / "frontend/src/components/Layout.tsx").read_text(encoding="utf-8")
+    labels = set(re.findall(r"label:\s*'([^']+)'", layout))
+    assert {"Dashboard", "Trades", "Credentials", "Assistant", "Users", "Strategies"} <= labels
+    low = " ".join(env_of("agent")["AGENT_EXTRA_PROMPT"].split())
+    for label in labels:
+        assert label in low, f"the prompt does not mention the {label} page"
+    assert "there is no screen for placing, changing or cancelling an order" in low.lower()
+    assert "never describe a page, button or steps that are not in this list" in low.lower()
+    assert "point to the relevant page" not in low.lower()   # the old line that let it invent pages
+
+
 def test_the_agent_is_told_it_can_only_draft_orders_never_place_them():
     prompt = env_of("agent")["AGENT_EXTRA_PROMPT"]
     low = " ".join(prompt.lower().split())
     assert "never place, change or cancel an order yourself" in low
     assert "propose_order" in low and "never say the order was placed" in low
     assert "never guess" in low and "approval card" in low
+    # a draft is always a new order, never a way to close a position
+    assert "a draft is always a new order" in low
+    assert "closes, reduces or cancels an existing trade" in low
+    assert "never offer a draft as a way to close" in low

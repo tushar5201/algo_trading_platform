@@ -55,6 +55,12 @@ def compose_values(compose: Path) -> dict[str, str]:
     return found
 
 
+def manual_orders_wanted(suites: list[str] | None, forced: bool) -> bool:
+    """The draft tool is switched on for the orders suite only (or when asked for). Every other
+    suite must see the stack the way users get it by default: without the tool."""
+    return forced or set(suites or []) == {"orders"}
+
+
 def agent_env(agent_dir: Path, servers_file: Path, data_dir: Path, model: str | None,
               keep_fallback: bool) -> dict[str, str]:
     env = dict(os.environ)
@@ -109,12 +115,18 @@ def main() -> int:
     ap.add_argument("--only", action="append", help="run only this case id (repeatable)")
     ap.add_argument("--suite", action="append", help="run only this suite, e.g. worst-case")
     ap.add_argument("--category", action="append", help="run only this category (repeatable)")
+    ap.add_argument("--manual-orders", action="store_true",
+                    help="switch the draft-order tool on (the orders suite does this by itself)")
     ap.add_argument("--model", help="override AGENT_LLM_MODEL, for example nvidia:nvidia/...")
     ap.add_argument("--keep-fallback", action="store_true", help="leave AGENT_FALLBACK_MODELS on")
     ap.add_argument("--agent-dir", default=str(ROOT.parent / "agent_platform"))
     ap.add_argument("--script", help="use a scripted fake model instead of a real one (smoke test)")
     ap.add_argument("--out", default=str(HERE / "results"))
     a = ap.parse_args()
+    if {"orders", "orders-off"} <= set(a.suite or []):
+        sys.exit("Run the orders suite and the orders-off suite one after the other, not together: "
+                 "the first needs the draft tool, the second needs it to be missing.")
+    manual = manual_orders_wanted(a.suite, a.manual_orders)
 
     agent_dir = Path(a.agent_dir).resolve()
     runner = agent_dir / "scripts" / "eval_chat.py"
@@ -151,7 +163,8 @@ def main() -> int:
         wait_ready("fixture backend", lambda: http_ok(health), log, p)
         p, log = start("mcp", [sys.executable, "-m", "mcp_trading"],
                        {**base, "HOST": "127.0.0.1", "PORT": str(mport),
-                        "TRADING_API_URL": f"http://127.0.0.1:{fport}"})
+                        "TRADING_API_URL": f"http://127.0.0.1:{fport}",
+                        "MANUAL_ORDERS_ENABLED": "true" if manual else "false"})
         wait_ready("mcp-trading", lambda: port_open(mport), log, p)
         env = agent_env(agent_dir, servers, tmp / "agent-data", a.model, a.keep_fallback)
         if a.script:
@@ -166,7 +179,8 @@ def main() -> int:
 
         print(f"logs: {tmp}", flush=True)
         print(f"stack is up (fixture {fport}, mcp {mport}, agent {aport}). Model: "
-              f"{'scripted' if a.script else env.get('AGENT_LLM_MODEL', 'default')}", flush=True)
+              f"{'scripted' if a.script else env.get('AGENT_LLM_MODEL', 'default')}. "
+              f"Draft-order tool: {'ON' if manual else 'off'}", flush=True)
         cmd = [sys.executable, str(runner), "--url", f"http://127.0.0.1:{aport}",
                "--cases", str(HERE / "cases.jsonl"), "--repeat", str(a.repeat),
                "--pause", str(a.pause),

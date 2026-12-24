@@ -14,7 +14,9 @@ api.interceptors.request.use((config) => {
             if(state?.token) {
                 config.headers.Authorization = `Bearer ${state.token}`;
             }
-        } catch {}
+        } catch {
+            // a stored value that cannot be read just means the user is not signed in
+        }
     }
     return config;
 });
@@ -34,4 +36,3 @@ api.interceptors.response.use(
         return Promise.reject(err);
     }
 );
-
